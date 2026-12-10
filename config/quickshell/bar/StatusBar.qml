@@ -1,6 +1,7 @@
 import QtQuick
 import "../modules"
 import "../services" as Services
+import "../widgets" as Widgets
 
 // The pill's RESTING content — compact capsule (restStyle "compact"),
 // the segmented full row, and the tray chevron chip — extracted from
@@ -211,11 +212,23 @@ Item {
             width: statusRow.width + 20
             height: 26
             radius: 13
-            color: Services.Colors.surface
+            color: statusMa.containsMouse
+                ? Services.Colors.surfaceContainerHighest : Services.Colors.surface
             anchors.verticalCenter: parent.verticalCenter
 
+            Behavior on color {
+                ColorAnimation {
+                    duration: Services.Motion.effectsFast
+                    easing.type: Easing.BezierSpline
+                    easing.bezierCurve: Services.Motion.standardCurve
+                }
+            }
+
             MouseArea {
+                id: statusMa
                 anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
                 onClicked: Services.ControlCenter.toggle()
             }
 
@@ -237,12 +250,10 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                 }
 
-                Text {
-                    font.family: Services.Fonts.family
-                    text: "⏻"
-                    color: Services.Colors.text
-                    font.pixelSize: 14
-                    font.bold: true
+                Widgets.MaterialIconSymbol {
+                    content: "power_settings_new"
+                    iconSize: 16
+                    customColor: Services.Colors.text
                     anchors.verticalCenter: parent.verticalCenter
 
                     MouseArea {
@@ -321,41 +332,18 @@ Item {
         // drops down out of the bar (the bar is the TOP layer, so
         // Meet's upward pop is mirrored). Rotating 180° turns it
         // into the up-chevron that says "already open".
-        Text {
-            font.family: Services.Fonts.family
+        Widgets.MaterialIconSymbol {
             id: trayArrow
-            // NOT centerIn. U+2304 hangs ~4px below the centre of
-            // its em box (measured on a capture: chip centre y14.5,
-            // chevron ink centre y18.5), so centring the Text ITEM
-            // left the visible chevron sitting low in the circle.
-            // Lifting it 4px fixes the resting state — but rotation
-            // spins the item about ITS OWN centre, which mirrors
-            // that off-centre ink 4px the OTHER way. So the offset
-            // reverses while open: closed lands on 14.5, open lands
-            // on 14.5 too. A fixed offset would have centred the
-            // rest state and thrown the open one to ~6.5, near the
-            // chip's top edge.
+            // Material expand_more ink is optically centred in its em
+            // box, so plain centring + the 180° rotation both land
+            // dead-centre (the old U+2304 needed the ±4px offset hack).
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.verticalCenter: parent.verticalCenter
-            anchors.verticalCenterOffset: trayChip.expanded ? 4 : -4
-            text: "⌄"
-            font.pixelSize: 15
-            color: trayChip.expanded ? Services.Colors.accent : Services.Colors.text
+            content: "expand_more"
+            iconSize: 18
+            customColor: trayChip.expanded ? Services.Colors.accent : Services.Colors.text
             rotation: trayChip.expanded ? 180 : 0
             Behavior on rotation { SpringAnimation { spring: Services.Motion.spatialFastSpring; damping: Services.Motion.spatialFastDamping } }
-            // ColorAnimation (see the note on the chip above):
-            // with NumberAnimation this made the chevron #000000,
-            // so it was invisible against the blackened chip.
-            // Colour now stays Services.Colors.text — the exact
-            // value modules/Clock.qml uses for the clock — and
-            // flips to accent only while the tray is open.
-            Behavior on color {
-                ColorAnimation {
-                    duration: Services.Motion.effectsFast
-                    easing.type: Easing.BezierSpline
-                    easing.bezierCurve: Services.Motion.standardCurve
-                }
-            }
         }
 
         // Hover (and click, for touch/keyboard users) arms the

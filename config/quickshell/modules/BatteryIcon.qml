@@ -40,7 +40,7 @@ Item {
     property color fillColor: {
         if (charging) return Services.Colors.accent
         if (level <= 15) return Services.Colors.critical
-        if (level <= 30) return "#fdd663"
+        if (level <= 30) return Services.Colors.warning
         return Services.Colors.text
     }
 
@@ -90,13 +90,13 @@ Item {
         id: chargePulseAnim
         NumberAnimation {
             target: root; property: "scale"
-            to: 1.18; duration: 320
+            to: 1.18; duration: Services.Motion.medium2
             easing.type: Easing.BezierSpline
             easing.bezierCurve: Services.Motion.emphasizedDecelerate
         }
         NumberAnimation {
             target: root; property: "scale"
-            to: 1; duration: 380
+            to: 1; duration: Services.Motion.medium4
             easing.type: Easing.BezierSpline
             easing.bezierCurve: Services.Motion.standardCurve
         }

@@ -1,9 +1,9 @@
 import QtQuick
 import "../services" as Services
+import "../widgets" as Widgets
 
-// Network state as a Nerd Font glyph — no custom Shape drawing, the
-// font already carries the whole family (md-wifi / md-ethernet /
-// md-wifi-off all live in GoogleSansCode Nerd Font). Icon only: the
+// Network state as a Material Symbol — wifi / lan / signal_wifi_off
+// ligatures via MaterialIconSymbol. Icon only: the
 // SSID / "Wired" / "Offline" text is gone, but the three network
 // states stay readable without words:
 //
@@ -33,10 +33,10 @@ Item {
     property color glyphColor: wifi ? Services.Colors.text
                                     : Services.Colors.textMuted
 
-    // three states, same strings Services.Network.glyph serves
-    readonly property string glyph: !root.connected ? "\u{f092d}"   // md-wifi-off
-        : root.wifi ? "\u{f0928}"                                   // md-wifi
-        : "\u{f0200}"                                               // md-ethernet
+    // three states, same mapping as Services.Network.iconName
+    readonly property string glyph: !root.connected ? "signal_wifi_off"
+        : root.wifi ? "wifi"
+        : "lan"
 
     // offline dims the way the old centre glyph did
     opacity: connected ? 1 : 0.55
@@ -56,19 +56,10 @@ Item {
         }
     }
 
-    Text {
+    Widgets.MaterialIconSymbol {
         anchors.centerIn: parent
-        font.family: Services.Fonts.family
-        font.pixelSize: 14
-        text: root.glyph
-        color: root.glyphColor
-
-        Behavior on color {
-            ColorAnimation {
-                duration: Services.Motion.effects
-                easing.type: Easing.BezierSpline
-                easing.bezierCurve: Services.Motion.standardCurve
-            }
-        }
+        content: root.glyph
+        iconSize: 16
+        customColor: root.glyphColor
     }
 }

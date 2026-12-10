@@ -134,7 +134,7 @@ Item {
             height: cardCol.implicitHeight + 28
             radius: 16
             color: Services.Colors.surface
-            border.color: Services.Colors.low
+            border.color: Qt.rgba(Services.Colors.outlineVariant.r, Services.Colors.outlineVariant.g, Services.Colors.outlineVariant.b, 0.35)
             border.width: 1
 
             Column {
@@ -311,7 +311,7 @@ Item {
                         height: 28
                         radius: 14
                         color: Services.Colors.background
-                        border.color: Services.Colors.low
+                        border.color: Qt.rgba(Services.Colors.outlineVariant.r, Services.Colors.outlineVariant.g, Services.Colors.outlineVariant.b, 0.35)
                         border.width: 1
 
                         TextInput {
@@ -345,7 +345,7 @@ Item {
                         height: Math.min(190, Math.max(28, root.shownZones.length * 24 + 8))
                         radius: 10
                         color: Services.Colors.background
-                        border.color: Services.Colors.low
+                        border.color: Qt.rgba(Services.Colors.outlineVariant.r, Services.Colors.outlineVariant.g, Services.Colors.outlineVariant.b, 0.35)
                         border.width: 1
                         clip: true
 

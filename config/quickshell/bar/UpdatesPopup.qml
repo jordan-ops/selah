@@ -5,13 +5,13 @@ Rectangle {
     id: root
     width: 280
     height: 380
-    radius: 18
+    radius: 20  // Nebula port
     // In-pill card now (was a standalone popup window): tonal surface +
     // hairline outline, the mediaCard language — `background` would vanish
     // into the pill, which is exactly the background color.
-    color: Services.Colors.surface
+    color: Services.Colors.surfaceContainerHigh
     border.width: 1
-    border.color: Services.Colors.low
+    border.color: Services.Colors.outline
 
     Column {
         anchors.fill: parent
@@ -33,7 +33,7 @@ Rectangle {
                 text: "Refresh"
                 font.pixelSize: 11
                 color: Services.Colors.accent
-                MouseArea { anchors.fill: parent; onClicked: Services.Updates.refresh() }
+                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Services.Updates.refresh() }
             }
         }
 
@@ -107,6 +107,7 @@ Rectangle {
             }
             MouseArea {
                 anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
                 onClicked: Services.Updates.upgradeAll()
             }
         }

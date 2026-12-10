@@ -126,15 +126,29 @@ Item {
                     root.current !== null
                     && String(modelData.value) === String(root.current)
                 height: 28
-                radius: 14
+                radius: selected ? 14 : (chipMouse.pressed ? 6 : 10)
                 width: btnLabel.width + 26
+                scale: chipMouse.pressed ? 0.95 : 1
                 color: selected ? Services.Colors.accent
-                    : (chipMouse.containsMouse ? Services.Colors.surfaceAlt
+                    : (chipMouse.containsMouse ? Services.Colors.surfaceContainerHighest
                                                : Services.Colors.surface)
                 Accessible.role: Accessible.Button
                 Accessible.name: (root.e && root.e.label ? root.e.label : "Option")
                     + ": " + modelData.label
 
+                Behavior on radius {
+                    NumberAnimation {
+                        duration: Services.Motion.effectsFast
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: Services.Motion.standardCurve
+                    }
+                }
+                Behavior on scale {
+                    SpringAnimation {
+                        spring: Services.Motion.popSpring
+                        damping: Services.Motion.popDamping
+                    }
+                }
                 Behavior on color {
                     ColorAnimation {
                         duration: Services.Motion.effectsFast
@@ -150,7 +164,7 @@ Item {
                     text: modelData.label
                     font.pixelSize: 12
                     font.bold: selected
-                    color: parent.selected ? Services.Colors.background : Services.Colors.textMuted
+                    color: parent.selected ? Services.Colors.primaryText : Services.Colors.textMuted
 
                     Behavior on color {
                         ColorAnimation {

@@ -31,9 +31,11 @@ Singleton {
     id: root
 
     // What everything resolves to before the state file exists (fresh
-    // install) or if it comes back empty — fontconfig's own alias, so it
-    // always lands on a real font rather than on a family nobody has.
-    readonly property string fallbackFamily: "monospace"
+    // install) or if it comes back empty — fontconfig's generic sans
+    // alias (the M3 default face), so a fresh shell reads as UI text
+    // rather than terminal mono and always lands on a real font.
+    // Monospace stays a per-label choice (keycaps, tabular numerals).
+    readonly property string fallbackFamily: "sans-serif"
     property string family: fallbackFamily
 
     readonly property string statePath:

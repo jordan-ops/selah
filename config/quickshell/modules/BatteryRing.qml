@@ -1,5 +1,6 @@
 import QtQuick
 import "../services" as Services
+import "../widgets" as Widgets
 
 // iPhone-style battery ring, per the mockup: an open arc (gap at the top)
 // whose fill is the battery level, the nerd-font network glyph in the
@@ -29,7 +30,7 @@ Item {
     property color fillColor: {
         if (charging) return Services.Colors.accent
         if (level <= 15) return Services.Colors.critical
-        if (level <= 30) return "#fdd663"
+        if (level <= 30) return Services.Colors.warning
         return Services.Colors.text
     }
 
@@ -46,13 +47,13 @@ Item {
         id: chargePulseAnim
         NumberAnimation {
             target: root; property: "chargePulse"
-            from: 0; to: 1; duration: 320
+            from: 0; to: 1; duration: Services.Motion.medium2
             easing.type: Easing.BezierSpline
             easing.bezierCurve: Services.Motion.emphasizedDecelerate
         }
         NumberAnimation {
             target: root; property: "chargePulse"
-            from: 1; to: 0; duration: 380
+            from: 1; to: 0; duration: Services.Motion.medium4
             easing.type: Easing.BezierSpline
             easing.bezierCurve: Services.Motion.standardCurve
         }
@@ -146,17 +147,16 @@ Item {
         color: Services.Colors.text
     }
 
-    // nerd-font network glyph in the center — Network.glyph picks the
+    // Material network icon in the center — Network.iconName picks the
     // state (wifi / connected-wired / offline), nudged down to clear the
     // number
-    Text {
-        font.family: Services.Fonts.family
+    Widgets.MaterialIconSymbol {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.verticalCenter: parent.verticalCenter
         anchors.verticalCenterOffset: 2
-        text: Services.Network.glyph
-        font.pixelSize: 12
-        color: Services.Network.connected ? Services.Colors.text : Services.Colors.textMuted
+        content: Services.Network.iconName
+        iconSize: 14
+        customColor: Services.Network.connected ? Services.Colors.text : Services.Colors.textMuted
         opacity: Services.Network.connected ? 1 : 0.55
     }
 

@@ -2,17 +2,19 @@ pragma Singleton
 pragma ComponentBehavior: Bound
 import Quickshell
 import QtQuick
+import "../services" as Services
 
 // Ported from Nebula's modules/settings/M3Motion.qml (GPL-3.0) — Material-3
-// motion tokens, verbatim: durations, bezier curves and the reveal sweep the
-// arrange mode is built on. Only its one settings read (motionScheme) is
-// redirected — SettingsConfig.general.motionScheme answers "expressive" here,
-// which is upstream's default too.
+// motion tokens, now synced with Services.Motion (motionOn + speedScale) so
+// reduced motion and the Animations speed knob apply uniformly across both
+// the widget layer and settings/bar controls.
 Singleton {
     id: root
 
     property string scheme: SettingsConfig.general.motionScheme ?? "expressive"
     readonly property bool expressive: root.scheme !== "standard"
+    readonly property real _scale: Services.Motion.motionOn ? (1 / Services.Motion.speedScale) : 0
+    function _ms(v) { return Math.round(v * root._scale) }
 
     property QtObject spatial
     property QtObject effects
@@ -21,9 +23,9 @@ Singleton {
     property QtObject panel
 
     container: QtObject {
-        readonly property int duration: 360
-        readonly property int radiusDuration: 200
-        readonly property int crossFadeDuration: 210
+        readonly property int duration: root._ms(360)
+        readonly property int radiusDuration: root._ms(200)
+        readonly property int crossFadeDuration: root._ms(210)
         readonly property var curve: [0.53, 0.47, 0.53, 1.06, 1, 1]
         readonly property var alphaOut: [0.0, 0.0, 0.8, 1.0, 1, 1]
         readonly property var alphaIn: [0.4, 0.0, 1.0, 1.0, 1, 1]
@@ -32,8 +34,8 @@ Singleton {
     // A mode reveal that travels across the screen: one pass of light, no overshoot
     // (a sweep that bounces reads as a mistake), and leaving is about half as long.
     panel: QtObject {
-        readonly property int openDuration: root.expressive ? 600 : 450
-        readonly property int closeDuration: 380
+        readonly property int openDuration: root._ms(root.expressive ? 600 : 450)
+        readonly property int closeDuration: root._ms(380)
         readonly property var openCurve: root.expressive ? [0.38, 1.21, 0.22, 1.00, 1, 1]
                                                          : [0.2, 0.0, 0.0, 1.0, 1, 1]
         readonly property var closeCurve: [0.3, 0.0, 0.8, 0.15, 1, 1]
@@ -43,16 +45,16 @@ Singleton {
                                             0.208333, 0.82, 0.25, 1, 1, 1]
 
     reveal: QtObject {
-        readonly property int duration: 760
-        readonly property int outDuration: 340
+        readonly property int duration: root._ms(760)
+        readonly property int outDuration: root._ms(340)
         readonly property real band: 0.45
         readonly property var curve: [0.2, 0.0, 0.0, 1.0, 1, 1]
     }
 
     spatial: QtObject {
-        readonly property int fastDuration:    root.expressive ? 350 : 220
-        readonly property int defaultDuration: root.expressive ? 500 : 315
-        readonly property int slowDuration:    root.expressive ? 650 : 480
+        readonly property int fastDuration:    root._ms(root.expressive ? 350 : 220)
+        readonly property int defaultDuration: root._ms(root.expressive ? 500 : 315)
+        readonly property int slowDuration:    root._ms(root.expressive ? 650 : 480)
 
         readonly property var fastCurve:    root.expressive ? [0.42, 1.67, 0.21, 0.90, 1, 1]
                                                             : [0.25, 0.35, 0.11, 1.14, 1, 1]
@@ -63,9 +65,9 @@ Singleton {
     }
 
     effects: QtObject {
-        readonly property int fastDuration:    150
-        readonly property int defaultDuration: 230
-        readonly property int slowDuration:    325
+        readonly property int fastDuration:    root._ms(150)
+        readonly property int defaultDuration: root._ms(230)
+        readonly property int slowDuration:    root._ms(325)
         readonly property var curve: [0.24, 0.36, 0.10, 1.10, 1, 1]
     }
 

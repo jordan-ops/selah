@@ -3,6 +3,8 @@ import Quickshell
 import Quickshell.Io
 import QtQuick.Controls   // ToolTip attached property only — no Controls instances
 import "../services" as Services
+import "../brand" as Brand
+import "../widgets" as Widgets
 
 // The settings app window's content: sidebar pages + rows rendered by
 // type. It draws and routes only — every value it shows or writes lives
@@ -28,6 +30,49 @@ FocusScope {
         .findIndex(p => p.id === app.currentPage))
     property int prevPageIdx: 0
     property int pageDir: 1
+
+    // Nebula-style sidebar grouping: collapse groups to reduce clutter.
+    // Expanded by default for the group containing the current page.
+    property var collapsedGroups: ({})
+    function groupExpanded(label) {
+        if (collapsedGroups[label] === undefined) {
+            // default: expanded (grouped visually, all visible)
+            return true
+        }
+        return collapsedGroups[label] !== true
+    }
+    function toggleGroup(label) {
+        const m = Object.assign({}, collapsedGroups)
+        m[label] = groupExpanded(label) // expanded -> collapse (true)
+        collapsedGroups = m
+    }
+    function ensureGroupOpenForPage(pageId) {
+        const g = (Services.SettingsCatalog.groups || []).find(x => x.pages.indexOf(pageId) >= 0)
+        if (!g) return
+        if (!groupExpanded(g.label)) {
+            const m = Object.assign({}, collapsedGroups)
+            m[g.label] = false
+            collapsedGroups = m
+        }
+    }
+    readonly property var sidebarModel: {
+        const q = searchInput.text.trim()
+        if (q !== "") return [] // search results handled separately
+        const out = []
+        const groups = Services.SettingsCatalog.groups || []
+        for (let gi = 0; gi < groups.length; gi++) {
+            const g = groups[gi]
+            out.push({ kind: "header", label: g.label, icon: g.icon || "" })
+            if (groupExpanded(g.label)) {
+                for (let pi = 0; pi < g.pages.length; pi++) {
+                    const pid = g.pages[pi]
+                    const p = Services.SettingsCatalog.pages.find(x => x.id === pid)
+                    if (p) out.push({ kind: "page", id: p.id, name: p.name, group: g.label })
+                }
+            }
+        }
+        return out
+    }
 
     // ——— keyboard navigation ——— navIdx rings through the sidebar page
     // list (wrapping); the ring only shows after the first arrow press
@@ -80,14 +125,14 @@ FocusScope {
         "choice", "slider", "hyprswitch", "dropdown", "swatches", "wallpapers",
         "carousel", "buttons", "cmdswitch", "cmdslider", "appmixer", "powercard", "netcard",
         "timecard", "textsize", "keybinds", "xcompose", "animcard",
-        "lockstyle", "netlist", "btlist"]
+        "lockstyle", "netlist", "btlist", "accountcard", "fpcard", "userlist", "passchange"]
 
     // components that draw their own material card — they never share a
     // group-card container with plain rows and act as group breakers,
     // exactly like a section heading does (macOS inset-group parity)
     readonly property var ownCardTypes: ["powercard", "netcard", "timecard",
         "carousel", "appmixer", "keybinds", "xcompose", "animcard",
-        "lockstyle", "netlist", "btlist"]
+        "lockstyle", "netlist", "btlist", "accountcard", "fpcard", "userlist"]
     function typeIsOwnCard(t) { return app.ownCardTypes.indexOf(t) >= 0 }
 
     // launcher deep-link: show() sets focusId BEFORE the sizer window has
@@ -167,6 +212,7 @@ FocusScope {
 
     onCurrentPageChanged: {
         revealSidebarRow()
+        app.ensureGroupOpenForPage(app.currentPage)
         // keyboard ring follows the page; the per-page filter restores
         // whatever this page was left with (usually nothing)
         navIdx = pageIdx
@@ -490,9 +536,10 @@ FocusScope {
     }
 
     Behavior on shapeR {
-        // the requested "slightly slower" bounce — springier than pop,
-        // damped enough to watch the corners settle
-        SpringAnimation { spring: 13; damping: 0.52 }
+        SpringAnimation {
+            spring: Services.Motion.bounceSpring
+            damping: Services.Motion.bounceDamping
+        }
     }
 
     // theme switches rewrite colors.lua → hyprland's border options —
@@ -603,25 +650,27 @@ FocusScope {
             }
         }
 
-        // ——— sidebar backdrop ——— the macOS System Settings material:
-        // a subtle surface strip behind the pages column with a hairline
-        // against the content pane. Sits behind sidebarBox (declared
-        // after it, so it paints first).
+        // ——— sidebar backdrop ——— Nebula-style rail: surfaceContainer tone,
+        // rounded inner edge, soft hairline separator.
         Rectangle {
             id: sidebarBackdrop
             anchors.left: parent.left
             anchors.top: parent.top
             anchors.bottom: parent.bottom
-            width: 230
-            color: Qt.rgba(Services.Colors.surface.r, Services.Colors.surface.g,
-                           Services.Colors.surface.b, 0.45)
+            anchors.margins: 8
+            width: 224
+            radius: 24
+            color: Services.Colors.surfaceContainer
 
             Rectangle {
                 anchors.right: parent.right
+                anchors.rightMargin: -1
                 width: 1
-                height: parent.height
-                color: Services.Colors.low
-                opacity: 0.35
+                height: parent.height - 24
+                anchors.verticalCenter: parent.verticalCenter
+                color: Services.Colors.outlineVariant
+                opacity: 0.5
+                visible: false // Nebula uses a floating island, no hard divider
             }
         }
 
@@ -633,22 +682,52 @@ FocusScope {
             anchors.left: parent.left
             anchors.top: parent.top
             anchors.bottom: parent.bottom
-            anchors.topMargin: 12
-            anchors.bottomMargin: 8
-            width: 230
+            anchors.leftMargin: 8
+            anchors.topMargin: 16
+            anchors.bottomMargin: 16
+            width: 224
+
+            // ——— brand header ——— the mark + wordmark above the search
+            // field: the settings app is the shell's front door, so it
+            // carries the signature.
+            Row {
+                id: brandRow
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.leftMargin: 14
+                anchors.rightMargin: 14
+                spacing: 8
+
+                Brand.Mark {
+                    markSize: 26
+                    glow: 0.3
+                }
+
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    font.family: Services.Fonts.family
+                    text: Services.Branding.wordmark
+                    font.pixelSize: 13
+                    font.weight: Font.Bold
+                    font.letterSpacing: 2
+                    color: Services.Colors.text
+                }
+            }
 
             Rectangle {
                 id: searchField
                 anchors.left: parent.left
                 anchors.right: parent.right
-                anchors.top: parent.top
-                anchors.leftMargin: 8
-                anchors.rightMargin: 8
-                height: 32
-                radius: 10
-                color: Services.Colors.surface
-                border.color: Services.Colors.low
-                border.width: 1
+                anchors.top: brandRow.bottom
+                anchors.topMargin: 10
+                anchors.leftMargin: 12
+                anchors.rightMargin: 12
+                height: 36
+                radius: 18  // Nebula search pill
+                color: Services.Colors.surfaceContainerHigh
+                border.color: searchInput.activeFocus ? Services.Colors.primary : Services.Colors.outlineVariant
+                border.width: searchInput.activeFocus ? 2 : 1
 
                 MouseArea {
                     anchors.fill: parent
@@ -700,12 +779,11 @@ FocusScope {
                     ToolTip.text: "Clear search"
                     Behavior on color { ColorAnimation { duration: Services.Motion.effectsFast; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.emphasizedDecelerate } }
 
-                    Text {
-                        font.family: Services.Fonts.family
+                    Widgets.MaterialIconSymbol {
                         anchors.centerIn: parent
-                        text: "✕"
-                        font.pixelSize: 10
-                        color: Services.Colors.textMuted
+                        content: "close"
+                        iconSize: 13
+                        customColor: Services.Colors.textMuted
                     }
 
                     MouseArea {
@@ -745,96 +823,116 @@ FocusScope {
                     spacing: 2
 
                     Repeater {
-                        model: searchInput.text.trim() === ""
-                               ? Services.SettingsCatalog.pages : []
+                        model: app.sidebarModel
 
-                        delegate: Rectangle {
-                            readonly property bool active: Services.SettingsApp.page === modelData.id
-                            // keyboard ring — only lit once arrow keys
-                            // have been used, so mouse sessions never
-                            // see an extra outline on the current page
-                            readonly property bool navSel:
-                                app.navEngaged && index === app.navIdx
-                            x: 10
-                            width: sidebarCol.width - 20
-                            height: 36
-                            radius: 10
-                            // macOS System Settings selection — the filled
-                            // rounded pill; accentSurface floors the label
-                            // contrast (kanagawa derives primary ==
-                            // on_background, which would paint the name in
-                            // the pill's own colour)
-                            color: active ? Services.Colors.accentSurface : "transparent"
-                            border.width: navSel ? 1 : 0
-                            border.color: Services.Colors.accent
-                            Accessible.role: Accessible.PageTab
-                            Accessible.name: modelData.name
+                        delegate: Item {
+                            width: sidebarCol.width
+                            height: modelData.kind === "header" ? 30 : 38
 
-                            Behavior on color {
-                                ColorAnimation {
-                                    duration: Services.Motion.effectsFast
-                                    easing.type: Easing.BezierSpline
-                                    easing.bezierCurve: Services.Motion.emphasizedDecelerate
-                                }
-                            }
-                            Behavior on border.width {
-                                NumberAnimation {
-                                    duration: Services.Motion.effects
-                                    easing.type: Easing.BezierSpline
-                                    easing.bezierCurve: Services.Motion.emphasizedDecelerate
-                                }
-                            }
-
-                            Row {
-                                anchors.left: parent.left
-                                anchors.leftMargin: 14
-                                anchors.verticalCenter: parent.verticalCenter
-                                spacing: 8
+                            // group header (Nebula-style section label)
+                            Rectangle {
+                                visible: modelData.kind === "header"
+                                anchors.fill: parent
+                                anchors.leftMargin: 10
+                                anchors.rightMargin: 10
+                                radius: 10
+                                color: hdrMa.containsMouse ? Services.Colors.surfaceContainerHighest : "transparent"
 
                                 Text {
+                                    anchors.left: parent.left
+                                    anchors.leftMargin: 8
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: String(modelData.label || "").toUpperCase()
                                     font.family: Services.Fonts.family
-                                    text: modelData.name
-                                    font.pixelSize: 13
-                                    font.bold: parent.parent.active
-                                    color: parent.parent.active
-                                        ? Services.Colors.text : Services.Colors.textMuted
-
-                                    Behavior on color {
-                                        ColorAnimation {
-                                            duration: Services.Motion.effectsFast
-                                            easing.type: Easing.BezierSpline
-                                            easing.bezierCurve: Services.Motion.emphasizedDecelerate
-                                        }
-                                    }
+                                    font.pixelSize: 10
+                                    font.weight: Font.DemiBold
+                                    font.letterSpacing: 1.2
+                                    color: Services.Colors.textMuted
+                                }
+                                Widgets.MaterialIconSymbol {
+                                    anchors.right: parent.right
+                                    anchors.rightMargin: 8
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    content: app.groupExpanded(modelData.label || "") ? "expand_more" : "chevron_right"
+                                    iconSize: 14
+                                    customColor: Services.Colors.text
+                                }
+                                MouseArea {
+                                    id: hdrMa
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: app.toggleGroup(modelData.label || "")
                                 }
                             }
 
-                            // pending-changes dot — while Apply/Revert
-                            // has something waiting on ANY page; sits on
-                            // the accent pill when its page is active, so
-                            // it rides the contrast-floored text colour
+                            // page row
                             Rectangle {
-                                anchors.right: parent.right
-                                anchors.rightMargin: 12
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: 6
-                                height: 6
-                                radius: 3
-                                color: Services.Colors.text
-                                opacity: parent.active && Services.SettingsApp.dirty ? 1 : 0
-                                Behavior on opacity {
-                                    NumberAnimation {
+                                visible: modelData.kind === "page"
+                                readonly property bool active: Services.SettingsApp.page === modelData.id
+                                x: 10
+                                width: sidebarCol.width - 20
+                                height: 36
+                                radius: 18  // Nebula port: pill nav row
+                                color: active ? Services.Colors.primary
+                                              : (navItemMa.containsMouse ? Services.Colors.surfaceContainerHighest : "transparent")
+                                border.width: 0
+                                Accessible.role: Accessible.PageTab
+                                Accessible.name: modelData.name || ""
+
+                                Behavior on color {
+                                    ColorAnimation {
                                         duration: Services.Motion.effectsFast
                                         easing.type: Easing.BezierSpline
                                         easing.bezierCurve: Services.Motion.emphasizedDecelerate
                                     }
                                 }
-                            }
 
-                            MouseArea {
-                                anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: Services.SettingsApp.page = modelData.id
+                                Row {
+                                    anchors.left: parent.left
+                                    anchors.leftMargin: 14
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    spacing: 8
+
+                                    Text {
+                                        font.family: Services.Fonts.family
+                                        text: modelData.name || ""
+                                        font.pixelSize: 13
+                                        font.bold: parent.parent.active
+                                        color: parent.parent.active
+                                            ? Services.Colors.primaryText : Services.Colors.text
+
+                                        Behavior on color {
+                                            ColorAnimation {
+                                                duration: Services.Motion.effectsFast
+                                                easing.type: Easing.BezierSpline
+                                                easing.bezierCurve: Services.Motion.emphasizedDecelerate
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    anchors.right: parent.right
+                                    anchors.rightMargin: 12
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 6
+                                    height: 6
+                                    radius: 3
+                                    color: parent.active ? Services.Colors.primaryText : Services.Colors.text
+                                    opacity: Services.SettingsApp.dirty ? (parent.active ? 0.9 : 0.5) : 0
+                                    Behavior on opacity {
+                                        NumberAnimation { duration: Services.Motion.effectsFast; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.emphasizedDecelerate }
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: navItemMa
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: Services.SettingsApp.page = modelData.id
+                                }
                             }
                         }
                     }
@@ -849,11 +947,11 @@ FocusScope {
                             x: 10
                             width: sidebarCol.width - 20
                             height: 40
-                            radius: 10
+                            radius: 14  // Nebula port
                             color: resMa.containsMouse || selected
-                                ? Services.Colors.surface : "transparent"
+                                ? Services.Colors.surfaceContainerHighest : "transparent"
                             border.width: selected ? 1 : 0
-                            border.color: Services.Colors.accent
+                            border.color: Services.Colors.primary
                             Accessible.role: Accessible.ListItem
                             Accessible.name: modelData.title + " — " + modelData.caption
 
@@ -1010,19 +1108,18 @@ FocusScope {
                 anchors.verticalCenter: parent.verticalCenter
                 text: app.pageIdx >= 0
                     ? Services.SettingsCatalog.pages[app.pageIdx].name : "Settings"
-                font.pixelSize: 15
-                font.bold: true
+                font.pixelSize: 20  // Nebula page title
+                font.weight: Font.DemiBold
                 color: Services.Colors.text
             }
 
-            Text {
+            Widgets.MaterialIconSymbol {
                 id: closeGlyph
-                font.family: Services.Fonts.family
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                text: "󰅖"
-                font.pixelSize: 15
-                color: Services.Colors.textMuted
+                content: "close"
+                iconSize: 18
+                customColor: Services.Colors.textMuted
                 Accessible.role: Accessible.Button
                 Accessible.name: "Close settings"
 
@@ -1049,7 +1146,7 @@ FocusScope {
                 anchors.right: closeGlyph.left
                 anchors.rightMargin: 14
                 anchors.verticalCenter: parent.verticalCenter
-                height: app.showFilter ? 28 : 0
+                height: app.showFilter ? 32 : 0
                 opacity: app.showFilter ? 1 : 0
                 visible: opacity > 0.01
                 width: 240 + (filterCount.visible ? filterCount.implicitWidth + 10 : 0)
@@ -1070,12 +1167,12 @@ FocusScope {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 width: 240
-                height: 28
-                radius: 10
-                color: Services.Colors.surface
-                border.color: filterInput.activeFocus ? Services.Colors.accent
-                                                      : Services.Colors.low
-                border.width: 1
+                height: 32
+                radius: 16  // Nebula port
+                color: Services.Colors.surfaceContainerHigh
+                border.color: filterInput.activeFocus ? Services.Colors.primary
+                                                      : Services.Colors.outlineVariant
+                border.width: filterInput.activeFocus ? 2 : 1
 
                 TextInput {
                     id: filterInput
@@ -1123,12 +1220,11 @@ FocusScope {
                     Accessible.name: "Clear filter"
                     Behavior on color { ColorAnimation { duration: Services.Motion.effectsFast; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.emphasizedDecelerate } }
 
-                    Text {
-                        font.family: Services.Fonts.family
+                    Widgets.MaterialIconSymbol {
                         anchors.centerIn: parent
-                        text: "✕"
-                        font.pixelSize: 10
-                        color: Services.Colors.textMuted
+                        content: "close"
+                        iconSize: 13
+                        customColor: Services.Colors.textMuted
                     }
 
                     MouseArea {
@@ -1157,6 +1253,23 @@ FocusScope {
                 color: Services.Colors.textMuted
             }
             }
+        }
+
+        // Nebula port: content surface (page body sits on a soft container)
+        Rectangle {
+            anchors.left: sidebarBox.right
+            anchors.right: parent.right
+            anchors.top: contentHeader.bottom
+            anchors.bottom: footerCapsule.top
+            anchors.leftMargin: 8
+            anchors.rightMargin: 12
+            anchors.topMargin: 0
+            anchors.bottomMargin: 4
+            radius: 20
+            color: Services.Colors.surfaceContainerLow
+            border.color: Services.Colors.outlineVariant
+            border.width: 1
+            opacity: 0.55
         }
 
         // content — one row per entry of the current page
@@ -1337,7 +1450,7 @@ FocusScope {
                     case "textsize":  return 260
                     case "cmdslider": return 208
                     case "buttons":   return 346
-                    case "choice":    return 250
+                    case "choice":    return 356
                     case "lockstyle": return 40
                     case "swatches":
                     case "wallpapers":
@@ -1356,9 +1469,11 @@ FocusScope {
                 width: rowsList.width
                 // a section heading is its own short row: the small-caps
                 // label sits at its bottom, the card starts right under
-                height: (e.type === "section" ? 36 : 64)
+                height: (e.type === "section" ? (index === 0 ? 34 : 44) : 64)
                     + (loader.item && loader.item.extraHeight
                           ? loader.item.extraHeight : 0)
+                    + (e.type === "choice" && choiceFlow.visible
+                          ? Math.max(0, choiceFlow.implicitHeight - 44) : 0)
                     + (row.isCard ? 12 : 0)
                 color: "transparent"
 
@@ -1386,14 +1501,15 @@ FocusScope {
                     id: rowCard
                     anchors.fill: parent
                     visible: row.e.type !== "section" && !row.isCard
-                    topLeftRadius: row.firstInGroup ? 10 : 0
-                    topRightRadius: row.firstInGroup ? 10 : 0
-                    bottomLeftRadius: row.lastInGroup ? 10 : 0
-                    bottomRightRadius: row.lastInGroup ? 10 : 0
+                    // Nebula port: grouped card, radius 20 outer corners
+                    topLeftRadius: row.firstInGroup ? 20 : 0
+                    topRightRadius: row.firstInGroup ? 20 : 0
+                    bottomLeftRadius: row.lastInGroup ? 20 : 0
+                    bottomRightRadius: row.lastInGroup ? 20 : 0
                     color: (hover.hovered || row.linked)
-                        ? Services.Colors.surfaceAlt : Services.Colors.surface
+                        ? Services.Colors.surfaceContainerHighest : Services.Colors.surfaceContainerHigh
                     border.width: row.linked ? 1 : 0
-                    border.color: Services.Colors.accent
+                    border.color: Services.Colors.primary
 
                     // hover / deep-link highlight fades in and out instead of
                     // popping — effect, so emphasized decelerate
@@ -1419,11 +1535,12 @@ FocusScope {
                     visible: row.e.type !== "section" && !row.isCard
                              && !row.lastInGroup
                     anchors.left: parent.left
-                    anchors.leftMargin: 14
+                    anchors.leftMargin: 16
                     anchors.right: parent.right
+                    anchors.rightMargin: 16
                     anchors.bottom: parent.bottom
                     height: 1
-                    color: Services.Colors.low
+                    color: Services.Colors.outlineVariant
                     opacity: 0.4
                 }
 
@@ -1473,12 +1590,11 @@ FocusScope {
                         }
                     }
 
-                    Text {
-                        font.family: Services.Fonts.family
+                    Widgets.MaterialIconSymbol {
                         anchors.centerIn: parent
-                        text: "↺"
-                        font.pixelSize: 12
-                        color: Services.Colors.textMuted
+                        content: "restart_alt"
+                        iconSize: 15
+                        customColor: Services.Colors.textMuted
                     }
 
                     MouseArea {
@@ -1526,9 +1642,7 @@ FocusScope {
                     }
                 }
 
-                // section — the caption that labels the group card
-                // under it: tracked small caps, bottom-aligned so the
-                // card starts right below (macOS inset-group caption)
+                // section — Nebula StageHeading feel: small tracked label
                 Text {
                     font.family: Services.Fonts.family
                     visible: row.e.type === "section"
@@ -1538,9 +1652,22 @@ FocusScope {
                     anchors.bottomMargin: 6
                     text: String(row.e.label || "").toUpperCase()
                     font.pixelSize: 11
-                    font.bold: true
-                    font.letterSpacing: 1.2
+                    font.weight: Font.DemiBold
+                    font.letterSpacing: 1.4
                     color: Services.Colors.textMuted
+                }
+                // subtle divider before mid-page sections for clear separation
+                Rectangle {
+                    visible: row.e.type === "section" && index > 0
+                    anchors.left: parent.left
+                    anchors.leftMargin: 14
+                    anchors.right: parent.right
+                    anchors.rightMargin: 14
+                    anchors.top: parent.top
+                    anchors.topMargin: 6
+                    height: 1
+                    color: Services.Colors.outlineVariant
+                    opacity: 0.7
                 }
 
                 // switch — accent pill + On/Off value text
@@ -1572,94 +1699,79 @@ FocusScope {
                         }
                     }
 
-                    Rectangle {
-                        width: 44
-                        height: 24
-                        radius: 12
-                        color: app.switchOn(row.e) ? Services.Colors.accent : Services.Colors.surface
+                    Widgets.CustomToogle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        height: 26
+                        autoToggle: false
+                        isToggleOn: app.switchOn(row.e)
+                        activeTrackColor: Services.Colors.accent
+                        inactiveTrackColor: Services.Colors.surfaceContainerHighest
+                        outlineColor: Services.Colors.outline
+                        activeHandleColor: Services.Colors.primaryText
+                        inactiveHandleColor: Services.Colors.outline
+                        activeIconColor: Services.Colors.accent
+                        inactiveIconColor: Services.Colors.surfaceContainerHighest
                         Accessible.role: Accessible.Button
                         Accessible.name: row.e.label + " — " + (app.switchOn(row.e) ? "on" : "off")
-
-                        Behavior on color {
-                            ColorAnimation {
-                                duration: Services.Motion.effectsFast
-                                easing.type: Easing.BezierSpline
-                                easing.bezierCurve: Services.Motion.emphasizedDecelerate
-                            }
-                        }
-
-                        Rectangle {
-                            anchors.verticalCenter: parent.verticalCenter
-                            x: app.switchOn(row.e) ? parent.width - width - 3 : 3
-                            width: 18
-                            height: 18
-                            radius: 9
-                            color: app.switchOn(row.e) ? Services.Colors.background : Services.Colors.textMuted
-
-                            Behavior on color {
-                                ColorAnimation {
-                                    duration: Services.Motion.effectsFast
-                                    easing.type: Easing.BezierSpline
-                                    easing.bezierCurve: Services.Motion.emphasizedDecelerate
-                                }
-                            }
-
-                            // active-page indicator — bounces over to the new entry
-                            Behavior on x {
-                                SpringAnimation {
-                                    spring: Services.Motion.bounceSpring
-                                    damping: Services.Motion.bounceDamping
-                                }
-                            }
-                        }
-
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: Services.Settings.set(row.e.key, !app.switchOn(row.e))
-                        }
+                        onToggled: Services.Settings.set(row.e.key, !app.switchOn(row.e))
                     }
                 }
 
-                // choice — segmented chips
-                Row {
+                // choice — M3 Expressive connected button group (<=4 options) or wrapping pill flow
+                Item {
+                    id: choiceBox
                     visible: row.e.type === "choice"
                     anchors.right: parent.right
                     anchors.rightMargin: 16
                     anchors.verticalCenter: parent.verticalCenter
-                    spacing: 6
+                    readonly property var opts: row.e.options || []
+                    readonly property bool useGroup: opts.length <= 4
+                    width: useGroup ? choiceGroup.implicitWidth : choiceFlow.width
+                    height: useGroup ? choiceGroup.height : choiceFlow.implicitHeight
 
-                    Repeater {
-                        model: row.e.options
+                    Widgets.M3ButtonGroup {
+                        id: choiceGroup
+                        visible: choiceBox.useGroup
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        height: 30
+                        model: choiceBox.opts
+                        activeColor: Services.Colors.accent
+                        activeTextColor: Services.Colors.primaryText
+                        inactiveColor: Services.Colors.surfaceContainerHighest
+                        inactiveTextColor: Services.Colors.text
+                        activeCheck: function(val) { return app.choiceValue(row.e) === val }
+                        onSegmentClicked: function(val) { app.applyChoice(row.e, val) }
+                    }
 
-                        delegate: Rectangle {
-                            readonly property bool selected: app.choiceValue(row.e) === modelData.value
-                            height: 28
-                            radius: 14
-                            width: optLabel.width + 26
-                            color: selected ? Services.Colors.accent
-                                : (optMouse.containsMouse ? Services.Colors.surfaceAlt
-                                                          : Services.Colors.surface)
-                            Accessible.role: Accessible.Button
-                            Accessible.name: row.e.label + ": " + modelData.label
+                    Flow {
+                        id: choiceFlow
+                        visible: !choiceBox.useGroup
+                        anchors.right: parent.right
+                        width: 340
+                        spacing: 6
 
-                            Behavior on color {
-                                ColorAnimation {
-                                    duration: Services.Motion.effectsFast
-                                    easing.type: Easing.BezierSpline
-                                    easing.bezierCurve: Services.Motion.emphasizedDecelerate
+                        Repeater {
+                            model: choiceBox.useGroup ? [] : choiceBox.opts
+
+                            delegate: Rectangle {
+                                readonly property bool selected: app.choiceValue(row.e) === modelData.value
+                                height: 28
+                                radius: selected ? 14 : (optMouse.pressed ? 6 : 10)
+                                width: optLabel.width + 24
+                                color: selected ? Services.Colors.accent
+                                    : (optMouse.containsMouse ? Services.Colors.surfaceContainerHighest
+                                                              : Services.Colors.surface)
+                                scale: optMouse.pressed ? 0.95 : 1
+                                Accessible.role: Accessible.Button
+                                Accessible.name: row.e.label + ": " + modelData.label
+
+                                Behavior on radius {
+                                    NumberAnimation { duration: Services.Motion.effectsFast; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.standardCurve }
                                 }
-                            }
-
-                            Text {
-                                font.family: Services.Fonts.family
-                                id: optLabel
-                                anchors.centerIn: parent
-                                text: modelData.label
-                                font.pixelSize: 12
-                                font.bold: selected
-                                color: parent.selected ? Services.Colors.background : Services.Colors.textMuted
-
+                                Behavior on scale {
+                                    SpringAnimation { spring: Services.Motion.popSpring; damping: Services.Motion.popDamping }
+                                }
                                 Behavior on color {
                                     ColorAnimation {
                                         duration: Services.Motion.effectsFast
@@ -1667,14 +1779,32 @@ FocusScope {
                                         easing.bezierCurve: Services.Motion.emphasizedDecelerate
                                     }
                                 }
-                            }
 
-                            MouseArea {
-                                id: optMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: app.applyChoice(row.e, modelData.value)
+                                Text {
+                                    font.family: Services.Fonts.family
+                                    id: optLabel
+                                    anchors.centerIn: parent
+                                    text: modelData.label
+                                    font.pixelSize: 12
+                                    font.bold: selected
+                                    color: parent.selected ? Services.Colors.primaryText : Services.Colors.textMuted
+
+                                    Behavior on color {
+                                        ColorAnimation {
+                                            duration: Services.Motion.effectsFast
+                                            easing.type: Easing.BezierSpline
+                                            easing.bezierCurve: Services.Motion.emphasizedDecelerate
+                                        }
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: optMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: app.applyChoice(row.e, modelData.value)
+                                }
                             }
                         }
                     }
@@ -1711,7 +1841,8 @@ FocusScope {
                         text: row.e.verb || "Open"
                         font.pixelSize: 12
                         font.bold: true
-                        color: Services.Colors.accent
+                        color: (actionMouse.containsMouse && row.e.destructive)
+                            ? Services.Colors.errorText : Services.Colors.accent
                     }
 
                     MouseArea {
@@ -1720,6 +1851,13 @@ FocusScope {
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
+                            // the QR row is not a command: it opens the
+                            // small floating code window instead of a
+                            // terminal
+                            if (row.e.qrcode) {
+                                Services.Qrcode.toggle()
+                                return
+                            }
                             // catalog marks destructive actions; they get
                             // the confirm card instead of firing blind
                             if (row.e.destructive) {
@@ -1943,12 +2081,11 @@ FocusScope {
                     anchors.centerIn: parent
                     spacing: 8
 
-                    Text {
-                        font.family: Services.Fonts.family
+                    Widgets.MaterialIconSymbol {
                         anchors.verticalCenter: parent.verticalCenter
-                        text: toastRow.td && toastRow.td.error ? "✕" : "✓"
-                        font.pixelSize: 11
-                        color: toastRow.td && toastRow.td.error
+                        content: toastRow.td && toastRow.td.error ? "close" : "check"
+                        iconSize: 14
+                        customColor: toastRow.td && toastRow.td.error
                             ? Services.Colors.critical : Services.Colors.accent
                     }
                     Text {
@@ -2004,7 +2141,7 @@ FocusScope {
             anchors.bottomMargin: 16
             radius: 17
             color: Services.Colors.surface
-            border.color: Services.Colors.low
+            border.color: Qt.rgba(Services.Colors.outlineVariant.r, Services.Colors.outlineVariant.g, Services.Colors.outlineVariant.b, 0.35)
             border.width: 1
             opacity: Services.SettingsApp.dirty ? 1 : 0.45
             implicitWidth: footer.implicitWidth + 24

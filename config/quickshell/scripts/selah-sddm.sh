@@ -3,7 +3,8 @@
 #
 # Three layers:
 #   * staged theme  ~/.local/share/sddm/themes/selah   (user-owned source
-#     of truth: Main.qml, logo, generated wallpaper + palette)
+#     of truth: Main.qml, the vector mark, generated wallpaper + palette
+#     + the logo rendered from that vector in the palette's accent)
 #   * installed     /usr/share/sddm/themes/selah       (root copy, what the
 #     greeter actually loads)
 #   * activation    /etc/sddm.conf.d/selah.conf        ([Theme] Current=<name>)
@@ -57,8 +58,9 @@ Usage: selah-sddm.sh [--dry-run] <command>
 
   current        print the active SDDM theme (or "default")
   sync           copy the current wallpaper + colors.json palette into the
-                 staged theme, then refresh the installed copy if root
-                 allows it (user-level, safe to run any time)
+                 staged theme, re-render the logo in the palette's accent,
+                 then refresh the installed copy if root allows it
+                 (user-level, safe to run any time)
   set <name>     activate a theme (selah | elarun | maldives | maya);
                  selah also installs the staged theme first   [root]
   install        copy the staged theme to /usr/share/sddm/themes [root]
@@ -95,6 +97,22 @@ escalate() {
         fi
     fi
     return $rc
+}
+
+# --- helpers ----------------------------------------------------------------
+# lighten a #rrggbb color by a factor — the logo's gradient needs a lighter
+# twin of the palette's accent (gawk's strtonum does the hex math)
+lighten_hex() {
+    awk -v c="${1#\#}" -v f="${2:-1.0}" 'BEGIN{
+        r = strtonum("0x" substr(c,1,2));
+        g = strtonum("0x" substr(c,3,2));
+        b = strtonum("0x" substr(c,5,2));
+        r = r*f; g = g*f; b = b*f;
+        if (r > 255) r = 255;
+        if (g > 255) g = 255;
+        if (b > 255) b = 255;
+        printf "#%02x%02x%02x", int(r), int(g), int(b);
+    }'
 }
 
 # --- commands -------------------------------------------------------------
@@ -151,7 +169,31 @@ sync_cmd() {
         echo "selah-sddm: no colors.json yet — keeping existing palette" >&2
     fi
 
-    # 3) installed copy follows along silently, once the root helper exists
+    # 3) logo — the mark is a VECTOR (assets/selah-mark.svg) with the
+    #    accent as a placeholder, rendered here with the live palette's
+    #    primary so the greeter's logo follows the shell theme. The
+    #    greeter runs Qt5 QML, so it needs the raster. Skipped when
+    #    rsvg-convert is missing — the existing PNG simply stays.
+    local mark="$assets/selah-mark.svg"
+    if [ -f "$mark" ] && command -v rsvg-convert >/dev/null 2>&1; then
+        local accent light tmp_svg
+        accent=$(grep -oE "\"primary\": \"#[0-9a-fA-F]{6}\"" "$colors" 2>/dev/null \
+                 | head -n1 | grep -oE '#[0-9a-fA-F]{6}')
+        [ -n "$accent" ] || accent="#5c82ca"
+        light=$(lighten_hex "$accent" 1.55)
+        tmp_svg="$assets/.selah-mark.tmp.svg"
+        sed -e "s/%ACCENT%/$accent/g" -e "s/%ACCENT_LIGHT%/$light/g" "$mark" > "$tmp_svg"
+        if rsvg-convert -w 1192 -h 1472 "$tmp_svg" -o "$assets/logo.png" 2>/dev/null; then
+            chmod 644 "$assets/logo.png"
+        else
+            echo "selah-sddm: logo render failed — keeping the existing one" >&2
+        fi
+        rm -f "$tmp_svg"
+    else
+        echo "selah-sddm: no vector mark (or no rsvg-convert) — keeping the existing logo" >&2
+    fi
+
+    # 4) installed copy follows along silently, once the root helper exists
     if [ -x "$ROOT_SVC" ]; then
         sudo -n "$ROOT_SVC" _refresh >/dev/null 2>&1 || true
     fi

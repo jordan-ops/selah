@@ -18,6 +18,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import "./services" as Services
+import "./brand" as Brand
 
 Variants {
     model: Quickshell.screens
@@ -31,8 +32,9 @@ Variants {
             && Services.Overview.ownerScreen !== ""
             && Services.Overview.ownerScreen === (modelData ? modelData.name : "")
 
-        visible: owns
-        color: Services.Colors.background
+        property bool windowVisible: false
+        visible: windowVisible
+        color: "transparent"
         anchors { top: true; bottom: true; left: true; right: true }
         exclusionMode: ExclusionMode.Ignore
         WlrLayershell.layer: WlrLayer.Overlay
@@ -40,8 +42,21 @@ Variants {
                                            : WlrKeyboardFocus.None
         WlrLayershell.namespace: "selah-overview"
 
-        // re-centre the view on the freshly-reset selection each time it opens
-        onOwnsChanged: if (owns) flick.centerSel()
+        // Hold surface during exit animation so opacity/scale finish cleanly
+        onOwnsChanged: {
+            if (owns) {
+                exitTimer.stop()
+                windowVisible = true
+                flick.centerSel()
+            } else {
+                exitTimer.restart()
+            }
+        }
+        Timer {
+            id: exitTimer
+            interval: Math.max(Services.Motion.effects, Services.Motion.emphasizedExit) + 60
+            onTriggered: if (!win.owns) win.windowVisible = false
+        }
 
         // ---- keyboard: Esc closes, arrows step windows/workspaces, Enter jumps ----
         // Selection lives in Services.Overview; the arrows just drive it and the
@@ -63,7 +78,7 @@ Variants {
         // ---- scrim: click anywhere outside a card to dismiss ----
         Rectangle {
             anchors.fill: parent
-            color: Qt.rgba(0, 0, 0, 0.6)
+            color: Qt.rgba(Services.Colors.scrim.r, Services.Colors.scrim.g, Services.Colors.scrim.b, 0.6)
             opacity: win.owns ? 1 : 0
 
             Behavior on opacity {
@@ -115,6 +130,11 @@ Variants {
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 10
 
+                    Brand.Mark {
+                        markSize: 20
+                        glow: 0.3
+                    }
+
                     Text {
                         font.family: Services.Fonts.family
                         text: "Overview"
@@ -140,7 +160,7 @@ Variants {
                     radius: 7
                     color: Qt.rgba(Services.Colors.text.r, Services.Colors.text.g,
                                    Services.Colors.text.b, 0.08)
-                    border.color: Services.Colors.low
+                    border.color: Qt.rgba(Services.Colors.outlineVariant.r, Services.Colors.outlineVariant.g, Services.Colors.outlineVariant.b, 0.35)
                     border.width: 1
 
                     Text {
@@ -389,7 +409,13 @@ Variants {
                                     border.width: isFocused || hi ? 2 : 1
                                     z: hi ? 2 : (isFocused ? 1 : 0)
 
-                                    Behavior on color { ColorAnimation { duration: 120 } }
+                                    Behavior on color {
+                                        ColorAnimation {
+                                            duration: Services.Motion.effectsFast
+                                            easing.type: Easing.BezierSpline
+                                            easing.bezierCurve: Services.Motion.standardCurve
+                                        }
+                                    }
 
                                     Text {
                                         anchors.centerIn: parent
@@ -401,7 +427,7 @@ Variants {
                                         font.bold: true
                                         elide: Text.ElideRight
                                         horizontalAlignment: Text.AlignHCenter
-                                        color: isFocused ? Qt.rgba(0, 0, 0, 0.85)
+                                        color: isFocused ? Services.Colors.primaryText
                                                          : Services.Colors.text
                                     }
 
@@ -429,7 +455,13 @@ Variants {
                                 border.width: card.active ? 2 : 1
                                 clip: true
 
-                                Behavior on border.color { ColorAnimation { duration: 120 } }
+                                Behavior on border.color {
+                                    ColorAnimation {
+                                        duration: Services.Motion.effectsFast
+                                        easing.type: Easing.BezierSpline
+                                        easing.bezierCurve: Services.Motion.standardCurve
+                                    }
+                                }
 
                                 // real capture fills the box exactly (box == monitor aspect)
                                 Image {
@@ -499,7 +531,13 @@ Variants {
                                         border.width: isFocused || hi ? 2 : 1
                                         z: hi ? 2 : (isFocused ? 1 : 0)
 
-                                        Behavior on color { ColorAnimation { duration: 120 } }
+                                        Behavior on color {
+                                            ColorAnimation {
+                                                duration: Services.Motion.effectsFast
+                                                easing.type: Easing.BezierSpline
+                                                easing.bezierCurve: Services.Motion.standardCurve
+                                            }
+                                        }
 
                                         // app class label, only when there's room (and
                                         // not over real pixels — the content says it)
@@ -514,7 +552,7 @@ Variants {
                                             elide: Text.ElideRight
                                             horizontalAlignment: Text.AlignHCenter
                                             color: isFocused
-                                                ? Qt.rgba(0, 0, 0, 0.85)
+                                                ? Services.Colors.primaryText
                                                 : Services.Colors.text
                                         }
 
@@ -536,7 +574,7 @@ Variants {
                                     width: wsChip.implicitWidth + 16
                                     height: 22
                                     radius: 7
-                                    color: Qt.rgba(0, 0, 0, 0.45)
+                                    color: Qt.rgba(Services.Colors.scrim.r, Services.Colors.scrim.g, Services.Colors.scrim.b, 0.45)
 
                                     Text {
                                         id: wsChip

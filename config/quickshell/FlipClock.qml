@@ -15,6 +15,7 @@
 // accepted, so a press lands here and never in the window behind.
 
 import "./services" as Services
+import "./brand" as Brand
 import QtQuick
 import Quickshell
 import Quickshell.Wayland
@@ -45,7 +46,7 @@ Variants {
 
         screen: modelData
         visible: Services.Screensaver.internalActive
-        color: "#000000"
+        color: Services.Colors.shadow
         exclusionMode: ExclusionMode.Ignore
         WlrLayershell.layer: WlrLayer.Overlay
         // Exclusive so keystrokes land HERE and are swallowed, never in
@@ -87,6 +88,18 @@ Variants {
 
             }
 
+        }
+
+        // ---- brand mark, under the cards ----
+        // The screensaver is the shell's most-seen surface, so it carries
+        // the signature: the mark picks up the theme's accent, which is
+        // the one thing that stays true across every wallpaper.
+        Brand.Mark {
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.top: parent.verticalCenter
+            anchors.topMargin: win.cardH / 2 + 34
+            markSize: 62
+            glow: 0.6
         }
 
         // ---- keyboard: ANY key dismisses, accepted so it is swallowed ----
@@ -221,8 +234,9 @@ Variants {
                     target: topFlap
                     property: "angle"
                     to: -90
-                    duration: 170
-                    easing.type: Easing.InQuad
+                    duration: Services.Motion.effects
+                    easing.type: Easing.BezierSpline
+                    easing.bezierCurve: Services.Motion.emphasizedAccelerate
                 }
 
                 ScriptAction {
@@ -237,8 +251,9 @@ Variants {
                     property: "angle"
                     from: 90
                     to: 0
-                    duration: 170
-                    easing.type: Easing.OutQuad
+                    duration: Services.Motion.effects
+                    easing.type: Easing.BezierSpline
+                    easing.bezierCurve: Services.Motion.emphasizedDecelerate
                 }
 
                 ScriptAction {

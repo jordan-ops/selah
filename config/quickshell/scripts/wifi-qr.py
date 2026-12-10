@@ -68,6 +68,16 @@ if psk:
     payload += "P:%s;" % field_unescape(psk)
 payload += ";"
 
+if "--json" in sys.argv:
+    # The quickshell QR popup draws the modules itself — it needs the
+    # matrix, not a terminal full of half-block glyphs.
+    import json as _json
+    qr = segno.make(payload, error="m")
+    m = [list(row) for row in qr.matrix_iter(border=0)]
+    print(_json.dumps({"ssid": ssid, "auth": auth, "matrix": m}))
+    sys.exit(0)
+
+
 qr = segno.make(payload, error="m")
 m = [list(row) for row in qr.matrix_iter(border=0)]
 n = len(m)

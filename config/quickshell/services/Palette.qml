@@ -39,6 +39,9 @@ Singleton {
     readonly property color text:        qtc.text        || md3.on_background        || "#ffffff"
     readonly property color critical:    qtc.critical    || md3.error                || "#e74c3c"
     readonly property color low:         qtc.low         || md3.outline              || "#555555"
+    // battery ≤30% amber — a token so modules don't hardcode the hex;
+    // themes may override via qtc.warning, default is the historical value
+    readonly property color warning:     qtc.warning     || "#fdd663"
 
     // RAW muted text — no contrast floor here. Colors.textMuted floors it
     // at 3:1 against the background before anything paints with it (the

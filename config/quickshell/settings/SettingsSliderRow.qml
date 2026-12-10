@@ -166,5 +166,11 @@ Item {
     // Before the first hyprctl read lands, the whole control zone stays
     // invisible (layout is reserved, so nothing shifts when it appears)
     opacity: root.ready ? 1 : 0
-    Behavior on opacity { NumberAnimation { duration: 120 } }
+    Behavior on opacity {
+        NumberAnimation {
+            duration: Services.Motion.effectsFast
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Services.Motion.standardCurve
+        }
+    }
 }

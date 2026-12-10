@@ -13,7 +13,9 @@ Singleton {
     readonly property string tasksPath:
         Quickshell.env("HOME") + "/.local/state/quickshell/tasks.json"
 
-    property var items: []   // [{ id, text, done }]
+    property var items: []   // [{ id, text, done, due? }] — due is a
+                             // "YYYY-MM-DD" key; legacy items have none
+                             // and belong to the undated/today bucket
 
     FileView {
         path: root.tasksPath
@@ -36,10 +38,12 @@ Singleton {
         tw.running = true
     }
 
-    function addTask(text) {
+    function addTask(text, due) {
         const trimmed = text.trim()
         if (trimmed === "") return
-        root.items = root.items.concat([{ id: Date.now(), text: trimmed, done: false }])
+        const t = { id: Date.now(), text: trimmed, done: false }
+        if (due) t.due = due
+        root.items = root.items.concat([t])
         persist()
     }
 

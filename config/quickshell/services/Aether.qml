@@ -57,6 +57,8 @@ Singleton {
         Quickshell.shellDir + "/scripts/aether-list.py"
     readonly property string manageScript:
         Quickshell.shellDir + "/scripts/theme-manage.py"
+    readonly property string wallhavenScript:
+        Quickshell.shellDir + "/scripts/wallhaven.py"
     readonly property string dataDir: Quickshell.shellDir + "/aether-data"
 
     // ==================================================================
@@ -156,6 +158,35 @@ Singleton {
         { id: "views",      label: "Views" },
         { id: "favorites",  label: "Favorites" }
     ])
+    // The filter chips aether's own Wallhaven tab shows above the grid.
+    // wallhaven takes these as bitmasks: category is General/Anime/People
+    // (1/2/4), purity is SFW/Sketchy/NSFW (1/2/4).
+    readonly property var whCategories: ([
+        { id: "general", label: "General", bit: 1 },
+        { id: "anime",   label: "Anime",   bit: 2 },
+        { id: "people",  label: "People",  bit: 4 }
+    ])
+    readonly property var whPurities: ([
+        { id: "sfw",     label: "SFW",     bit: 1 },
+        { id: "sketchy", label: "Sketchy", bit: 2 },
+        { id: "nsfw",    label: "NSFW",    bit: 4 }
+    ])
+    // "1920x1080+" style minimum-resolution presets (wallhaven calls it
+    // `atleast`). "" = no minimum.
+    readonly property var whResolutions: ([
+        { id: "",           label: "Any resolution" },
+        { id: "1280x720",   label: "1280 × 720+" },
+        { id: "1920x1080",  label: "1920 × 1080+" },
+        { id: "2560x1440",  label: "2560 × 1440+" },
+        { id: "3840x2160",  label: "3840 × 2160+" },
+        { id: "5120x2880",  label: "5120 × 2880+" }
+    ])
+    property int whCategoryMask: 7
+    property int whPurityMask: 1
+    property string whAtLeast: ""
+    // how big the wallpaper cards are: 1 = S, 2 = M, 3 = L. aether's own
+    // wallhaven grid has this in its corner.
+    property int gridSize: 2
     property var whItems: []
     property string whQuery: ""
     property string whSorting: "toplist"
@@ -189,6 +220,33 @@ Singleton {
     property bool applying: false
     property string statusMsg: ""
     property bool createWithApply: true
+
+    // ==================================================================
+    // editor view
+    // ==================================================================
+    // The editor is aether's own "view" tab: one wallpaper blown up, with
+    // its palette underneath as a table of named slots. It reads the same
+    // `palette` the picker edits, so the two views never disagree.
+    // how the big preview fits its box: "fill" (cropped, what aether's own
+    // editor shows) or "fit" (the whole picture, letterboxed)
+    property string editorFit: "fill"
+    // semantic roles aether derives from the palette (accent, bg shades,
+    // orange/brown, ...) -- `aether --show-variables` output.
+    property var semanticVars: ({})
+    property bool semanticBusy: false
+    // favourites aether knows about (paths), for the heart on a card
+    property var favorites: []
+    property bool favBusy: false
+
+    // "1.7 MB" / "50 KB" -- the original download size, byte-for-byte
+    // what aether's own card footer prints.
+    function humanSize(bytes) {
+        const b = Number(bytes)
+        if (!b || b <= 0) return ""
+        if (b < 1024) return b + " B"
+        if (b < 1048576) return Math.round(b / 1024) + " KB"
+        return (b / 1048576).toFixed(1) + " MB"
+    }
 
     // Rapid arrow-key scrolling fires extracts faster than they finish. Only
     // the LAST requested path matters, so park it and drain when the running
@@ -249,6 +307,7 @@ Singleton {
         statusMsg = applying ? "Finishing previous apply ..." : ""
         listLoaded = false
         refresh()
+        refreshFavorites()
         if (view === "wallhaven" && whItems.length === 0)
             whSearchTimer.restart()
     }
@@ -260,11 +319,23 @@ Singleton {
     // ==================================================================
     function setView(v) {
         if (v === view) return
-        view = v
-        filter = ""
-        groupOpen = false
-        addTheme = ""
-        currentIndex = 0
+        if (v === "editor") {
+            // The editor shows ONE wallpaper — the one that was selected
+            // before the tab was opened. currentIndex deliberately does
+            // NOT reset: the arrows in the editor walk the same list the
+            // grid was drawing.
+            view = v
+            filter = ""
+            groupOpen = false
+            addTheme = ""
+            editorIndex = currentIndex
+        } else {
+            view = v
+            filter = ""
+            groupOpen = false
+            addTheme = ""
+            currentIndex = 0
+        }
         if (v === "wallhaven" && whItems.length === 0) whSearchTimer.restart()
         rebuildModel()
         Qt.callLater(extractTimer.restart)
@@ -434,22 +505,45 @@ Singleton {
         return null
     }
 
+    // wallhaven id -> local thumbnail path. A MAP rather than a field on
+    // the item: the item list is copied into the view model on every
+    // rebuild, and a rebuild would drop the path again — and a rebuild
+    // also throws the grid's scroll position away.
+    property var localThumbs: ({})
+
+    // ids whose thumbnail could not be fetched. Without this the picker
+    // asks for the same image again and again, one process after another.
+    property var thumbFailed: ({})
+
     function wallpaperCard(it, kind) {
         // `path` is the file that ends up as the theme background, and for
         // wallhaven it is a remote URL. `extract` is what the palette is read
         // from, so it must always be a local file — aether's cached 800 px
         // preview (or the wallhaven thumbnail), falling back to the original.
+        //
+        // A wallhaven card draws from the CDN (Qt fetches those in parallel
+        // and the grid fills in as they land) and keeps a LOCAL copy only
+        // for the wallpaper that is selected, because the palette extractor
+        // cannot read a URL.
+        const isRemote = kind === "wallhaven"
         const local = it.previewPath || it.thumbnailPath || it.path || ""
+        const cached = localThumbs[it.id] || ""
         return {
             kind: kind || "wallpaper",
             title: String(it.name || "").replace(/\.[^.]+$/, ""),
             sub: it.theme || "",
-            preview: local,
-            extract: local,
+            preview: (isRemote && cached) ? cached : (isRemote ? (it.thumbURL || local) : local),
+            extract: isRemote ? cached : local,
             path: it.path || "",
             theme: it.theme || "",
             id: it.id || "",
-            remote: kind === "wallhaven"
+            remote: isRemote,
+            // the card footer prints both of these, exactly like aether's
+            // own wallhaven grid: "3840 × 2160" and "1.7 MB"
+            resolution: it.resolution || "",
+            fileSize: it.file_size || it.size || 0,
+            downloadedPath: it.downloadedPath || "",
+            localThumb: cached
         }
     }
 
@@ -467,7 +561,12 @@ Singleton {
     // runs the flag has already been consumed.
     function rebuildModel(isAppend = false) {
         let out = []
-        if (view === "wallhaven") {
+        if (view === "editor") {
+            // The editor has no list of its own: it shows ONE wallpaper,
+            // the one that was selected before the tab was opened. The
+            // model is left alone so that wallpaper is still in it.
+            return
+        } else if (view === "wallhaven") {
             out = whItems.map(it => wallpaperCard(it, "wallhaven"))
         } else if (view === "themes") {
             if (groupOpen) {
@@ -537,6 +636,209 @@ Singleton {
     }
 
     // ==================================================================
+    // editor
+    // ==================================================================
+    // The card the editor is showing: the selected one, or — when the
+    // editor was opened from a card that is no longer selected — the one
+    // the editor remembers.
+    property int editorIndex: -1
+    readonly property var editorItem: {
+        const m = viewModel
+        // In the editor the selection IS the wallpaper on screen, so the
+        // arrow keys walk the list behind it and the big preview follows.
+        if (view === "editor") {
+            const it = m[currentIndex]
+            return (it && it.kind !== "group") ? it : null
+        }
+        if (editorIndex >= 0 && editorIndex < m.length) {
+            const it = m[editorIndex]
+            if (it && it.kind !== "group") return it
+        }
+        return selectedWallpaper()
+    }
+
+    function openEditor() {
+        const it = selectedWallpaper()
+        if (!it) { statusMsg = "select a wallpaper first"; return }
+        editorIndex = currentIndex
+        if (view !== "editor") setView("editor")
+        refreshSemantic()
+        refreshFavorites()
+    }
+
+    function closeEditor() {
+        if (view === "editor") setView("wallhaven")
+    }
+
+    function editorSetFit(mode) {
+        editorFit = (editorFit === mode) ? (mode === "fit" ? "fill" : "fit") : mode
+    }
+
+    // The image the big preview draws. For a local wallpaper that is the
+    // file itself; for a wallhaven hit it is the CDN URL until its
+    // thumbnail has been fetched for the palette extraction, after which
+    // the local copy is used — wallhaven's CDN throttles anonymous
+    // clients hard enough that a blank preview can outlast a whole
+    // session, while a file on disk just works.
+    readonly property string editorImage: {
+        const it = editorItem
+        if (!it) return ""
+        if (it.downloadedPath) return fileUrl(it.downloadedPath)
+        if (it.remote) {
+            const cached = localThumbs[it.id]
+            if (cached) return fileUrl(cached)
+            return it.preview || ""
+        }
+        return fileUrl(it.path)
+    }
+
+    readonly property string editorTitle: {
+        const it = editorItem
+        if (!it) return ""
+        return it.title || ""
+    }
+
+    readonly property string editorResolution: {
+        const it = editorItem
+        if (!it) return ""
+        return it.resolution || ""
+    }
+
+    readonly property string editorLocation: {
+        const it = editorItem
+        if (!it) return ""
+        if (it.downloadedPath) return it.downloadedPath
+        if (it.remote) return it.path || ""
+        return it.path || ""
+    }
+
+    // "Use" on a card: this wallpaper becomes the theme. It is the same
+    // path the footer's "Create + apply" takes, minus the create step when
+    // the wallpaper is already part of a theme.
+    function useSelected() {
+        const it = selectedWallpaper()
+        if (!it) { statusMsg = "select a wallpaper first"; return }
+        create(true)
+    }
+
+    // "+ Extra" on a card: the wallpaper joins the theme that is open, or
+    // the theme of the card it belongs to, without touching any colour.
+    function extraSelected() {
+        const it = selectedWallpaper()
+        if (!it) { statusMsg = "select a wallpaper first"; return }
+        const target = addTheme !== "" ? addTheme : (it.theme || "")
+        if (!target) {
+            // nothing to add to — the wallpaper becomes its own theme
+            create(false)
+            return
+        }
+        addTheme = target
+        addToTheme()
+    }
+
+    // ==================================================================
+    // editor actions
+    // ==================================================================
+    // Open the wallpaper where it really lives — the file for a local one,
+    // the wallhaven page for a remote one.
+    function openExternally(it) {
+        if (!it) return
+        const target = (it.downloadedPath || it.path || "").trim()
+        if (target === "") { statusMsg = "nothing to open"; return }
+        if (target.startsWith("http://") || target.startsWith("https://"))
+            openProc.command = ["xdg-open", target]
+        else
+            openProc.command = ["xdg-open", target]
+        openProc.running = true
+    }
+
+    // Set the wallpaper itself, without touching a single colour. Remote
+    // wallpapers are downloaded first — Background.qml prepends file://
+    // and cannot load a URL, so the image has to be on disk.
+    function setWallpaper(it) {
+        if (!it) return
+        const target = (it.downloadedPath || it.path || "").trim()
+        if (target === "") { statusMsg = "nothing to set"; return }
+        if (it.remote && !it.downloadedPath) {
+            startDownload(it, "wallpaper")
+            return
+        }
+        setWallpaperFile(target)
+    }
+
+    function setWallpaperFile(path) {
+        wallpaperProc.forPath = path
+        wallpaperProc.running = true
+        statusMsg = "wallpaper set"
+    }
+
+    // Pull a fresh palette out of the wallpaper on screen.
+    function reextract() {
+        const it = editorItem || selectedWallpaper()
+        if (!it) { statusMsg = "select a wallpaper first"; return }
+        paletteCache = ({})
+        if (presetActive) { presetActive = false; presetName = "" }
+        startExtractNow(it.extract)
+    }
+
+    // A palette nobody chose: aether's own Random / Shuffle buttons.
+    function randomPalette() {
+        if (basePalette.length < 16) { statusMsg = "no palette yet"; return }
+        const p = basePalette.slice(0, 16)
+        for (let i = p.length - 1; i > 0; --i) {
+            const j = Math.floor(Math.random() * (i + 1))
+            const t = p[i]; p[i] = p[j]; p[j] = t
+        }
+        basePalette = p
+        runAdjust()
+    }
+
+    function shufflePalette() {
+        if (palette.length < 16) { statusMsg = "no palette yet"; return }
+        const p = palette.slice(0, 16)
+        for (let i = p.length - 1; i > 0; --i) {
+            const j = Math.floor(Math.random() * (i + 1))
+            const t = p[i]; p[i] = p[j]; p[j] = t
+        }
+        basePalette = p
+        runAdjust()
+    }
+
+    // ==================================================================
+    // favourites
+    // ==================================================================
+    function refreshFavorites() {
+        if (favProc.running) return
+        favProc.running = true
+    }
+
+    function isFavorite(path) {
+        if (!path) return false
+        for (const f of favorites) if (f === path) return true
+        return false
+    }
+
+    function toggleFavorite(path) {
+        if (!path) return
+        favToggleProc.forPath = path
+        favToggleProc.running = true
+    }
+
+    // ==================================================================
+    // semantic colours (aether's palette -> role mapping)
+    // ==================================================================
+    // `aether --show-variables` is the same call aether-apply.sh uses to
+    // turn a palette into a colors.toml, so the shades shown in the editor
+    // are the ones that would actually land in the theme.
+    function refreshSemantic() {
+        if (palette.length !== 16) { semanticVars = ({}); return }
+        if (semanticProc.running) return
+        semanticProc.forPalette = JSON.stringify(palette.slice(0, 16))
+        semanticProc.forLightMode = lightMode
+        semanticProc.running = true
+    }
+
+    // ==================================================================
     // wallhaven
     // ==================================================================
     function setSorting(id) {
@@ -559,6 +861,84 @@ Singleton {
     }
     function whSearchKey() { return whSorting + "|" + filter.trim() }
 
+    // The filter chips above the grid take part in the request, so the key
+    // that decides "is what is on screen still what was asked for" has to
+    // include them — otherwise flipping a chip would keep the old results.
+    function whFilterKey() {
+        return whSorting + "|" + whCategoryMask + "|" + whPurityMask
+            + "|" + whAtLeast + "|" + filter.trim()
+    }
+
+    function toggleWhCategory(id) {
+        const row = whCategories
+        let mask = 0
+        for (const c of row) {
+            if (c.id === id) {
+                // clicking the only lit chip clears it; clicking a lit one
+                // turns it off; clicking an unlit one turns it on
+                mask = (mask & c.bit) ? (mask & ~c.bit) : (mask | c.bit)
+            } else {
+                mask |= c.bit
+            }
+        }
+        // never leave the grid with nothing selected — an empty bitmask
+        // makes wallhaven answer with the whole site
+        if (mask === 0) {
+            for (const c of row) if (c.id === id) mask = c.bit
+        }
+        whCategoryMask = mask
+        whSearchTimer.restart()
+    }
+
+    function toggleWhPurity(id) {
+        const row = whPurities
+        let mask = 0
+        for (const c of row) {
+            if (c.id === id) {
+                mask = (mask & c.bit) ? (mask & ~c.bit) : (mask | c.bit)
+            } else {
+                mask |= c.bit
+            }
+        }
+        if (mask === 0) {
+            for (const c of row) if (c.id === id) mask = c.bit
+        }
+        whPurityMask = mask
+        whSearchTimer.restart()
+    }
+
+    function setWhAtLeast(id) {
+        if (whAtLeast === id) return
+        whAtLeast = id
+        whSearchTimer.restart()
+    }
+
+    // wallhaven takes these as a THREE-DIGIT string of 0/1 — one digit per
+    // category, in wallhaven's own order — NOT as a bitmask. Sending a
+    // bitmask makes the API answer 500 (verified live: categories=7 -> 500,
+    // categories=111 -> 24 results).
+    function whCategoryDigits() {
+        const order = ["general", "anime", "people"]
+        let out = ""
+        for (const id of order) {
+            let bit = 0
+            for (const c of whCategories) if (c.id === id) bit = c.bit
+            out += (whCategoryMask & bit) ? "1" : "0"
+        }
+        return out
+    }
+
+    function whPurityDigits() {
+        const order = ["sfw", "sketchy", "nsfw"]
+        let out = ""
+        for (const id of order) {
+            let bit = 0
+            for (const p of whPurities) if (p.id === id) bit = p.bit
+            out += (whPurityMask & bit) ? "1" : "0"
+        }
+        return out
+    }
+
     // Single entry point for a wallhaven fetch. The whole request state
     // (q / sorting / pg) lives on whSearchProc and is read back by the
     // parse, so a run may only start once the PREVIOUS one has been fully
@@ -576,6 +956,9 @@ Singleton {
         whSearchProc.q = filter.trim()
         whSearchProc.sorting = whSorting
         whSearchProc.pg = page
+        whSearchProc.categories = whCategoryMask
+        whSearchProc.purity = whPurityMask
+        whSearchProc.atLeast = whAtLeast
         whSearchProc.running = true
     }
 
@@ -634,7 +1017,37 @@ Singleton {
             runAdjust()
             return
         }
-        startExtractNow(item.extract)
+        // A wallhaven wallpaper has no local file yet: the palette has to
+        // be read out of one, so the ONE thumbnail that is needed is
+        // fetched here. The grid itself draws from the CDN.
+        //
+        // The map is the source of truth, NOT the card: the cards in the
+        // view model are copies made before the thumbnail landed, so asking
+        // them would ask for the same image again.
+        const cached = localThumbs[item.id] || ""
+        if (item.remote && !cached) {
+            if (thumbFailed[item.id]) { statusMsg = "no thumbnail for " + item.id; return }
+            startThumbFetch(item.id)
+            return
+        }
+        startExtractNow(item.remote ? cached : item.extract)    }
+
+    // Fetch one thumbnail into the local cache, then extract from it.
+    function startThumbFetch(id) {
+        if (!id) return
+        if (localThumbs[id]) { Qt.callLater(() => root.requestPalette()); return }
+        if (thumbProc.running) { pendingThumbId = id; return }
+        statusMsg = "fetching " + id + " ..."
+        thumbProc.forId = id
+        thumbProc.gotPath = ""
+        thumbProc.running = true
+    }
+
+    function noteThumb(id, path) {
+        if (!id || !path) return
+        const map = Object.assign({}, localThumbs)
+        map[id] = path
+        localThumbs = map
     }
 
     // Called by the debounced timer: start unless one is already in flight,
@@ -689,12 +1102,14 @@ Singleton {
         if (args.length === 0) {
             palette = basePalette.slice(0, 16)
             adjusting = false
+            refreshSemantic()
             return
         }
         const key = basePalette.join(",") + "|" + args.join(" ")
         if (adjustCache[key]) {
             palette = adjustCache[key].slice(0, 16)
             adjusting = false
+            refreshSemantic()
             return
         }
         adjusting = true
@@ -840,6 +1255,124 @@ Singleton {
     // Subprocesses
     // ==================================================================
 
+    // semantic roles: aether's own palette -> accent/bg-shade/orange map
+    Process {
+        id: semanticProc
+        property string forPalette: ""
+        property bool forLightMode: false
+        running: false
+        command: {
+            const cmd = ["aether", "--show-variables", forPalette]
+            if (forLightMode) cmd.push("--light")
+            cmd.push("--json")
+            return cmd
+        }
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const d = JSON.parse(text)
+                    root.semanticVars = d && !d.error ? d : ({})
+                } catch (e) {
+                    root.semanticVars = ({})
+                    console.warn("aether show-variables parse:", e)
+                }
+                root.semanticBusy = false
+            }
+        }
+        onExited: () => { root.semanticBusy = false }
+    }
+
+    // one thumbnail into the local cache — the palette extractor needs a
+    // real file, the grid does not
+    Process {
+        id: thumbProc
+        property string forId: ""
+        property string gotPath: ""
+        running: false
+        command: ["python3", root.wallhavenScript, "thumb", forId]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const p = String(text || "").trim()
+                if (p) thumbProc.gotPath = p.split("\n").pop().trim()
+            }
+        }
+        onExited: () => {
+            if (thumbProc.gotPath) {
+                root.noteThumb(thumbProc.forId, thumbProc.gotPath)
+                // the card now has a local file, so the extraction can run
+                Qt.callLater(() => {
+                    const it = root.selectedWallpaper()
+                    if (!it) return
+                    const cached = root.localThumbs[it.id] || ""
+                    if (cached) root.startExtractNow(cached)
+                    else if (!it.remote) root.startExtractNow(it.extract)
+                })
+            } else {
+                // it failed: remember that, so the picker does not ask
+                // for the same image on every redraw
+                const failed = Object.assign({}, root.thumbFailed)
+                failed[thumbProc.forId] = true
+                root.thumbFailed = failed
+                root.statusMsg = "no thumbnail for " + thumbProc.forId
+            }
+            if (root.pendingThumbId) {
+                const next = root.pendingThumbId
+                root.pendingThumbId = ""
+                Qt.callLater(() => root.startThumbFetch(next))
+            } else {
+                Qt.callLater(() => root.requestPalette())
+            }
+        }
+    }
+
+    property string pendingThumbId: ""
+
+    // aether's favourites list (paths it knows)
+    Process {
+        id: favProc
+        running: false
+        command: ["aether", "--list-favorites", "--json"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const d = JSON.parse(text)
+                    const raw = d.favorites || d.paths || d
+                    const list = Array.isArray(raw) ? raw
+                        : (raw && typeof raw === "object" ? Object.keys(raw) : [])
+                    root.favorites = list.map(f =>
+                        (f && typeof f === "object" && f.path) ? String(f.path) : String(f))
+                } catch (e) { root.favorites = [] }
+                root.favBusy = false
+            }
+        }
+        onExited: () => { root.favBusy = false }
+    }
+
+    Process {
+        id: favToggleProc
+        property string forPath: ""
+        running: false
+        command: ["aether", "--toggle-favorite", forPath]
+        onExited: () => { root.refreshFavorites() }
+    }
+
+    // "open externally" — the file manager's default handler
+    Process {
+        id: openProc
+        running: false
+        command: ["xdg-open", ""]
+    }
+
+    // "set as wallpaper" — quickshell renders the wallpaper itself, so this
+    // is the same state file Background.qml watches.
+    Process {
+        id: wallpaperProc
+        property string forPath: ""
+        running: false
+        command: ["bash", "-c", "printf %s \"$1\" > \"$2\"", "qs",
+                  forPath, root.home + "/.local/state/quickshell/current-wallpaper"]
+    }
+
     // Local + grouped listing. scripts/aether-list.py merges aether's own
     // recursive scan (which supplies cached 800 px previews) with a direct
     // scan of ~/.config/themes/*/backgrounds — one theme file exists only in
@@ -902,12 +1435,16 @@ Singleton {
                             const c = d.colors.slice(0, 16)
                             root.paletteCache[extractProc.forKey] = c
                             const item = root.selectedWallpaper()
-                            // Match on the source we actually requested
-                            // (item.extract), not item.path: for wallhaven the
-                            // path is a remote URL and for local wallpapers it
-                            // is the full-size original, neither of which is
-                            // what the extraction read.
-                            if (item && item.extract === extractProc.forPath
+                            // Match on the source we actually requested.
+                            // For a wallhaven hit that is the LOCAL thumb
+                            // the picker fetched, and the card's own
+                            // `extract` field is a stale copy made before
+                            // that file existed — so the map is what
+                            // decides, not the card.
+                            const want = item
+                                ? (root.localThumbs[item.id] || item.extract)
+                                : ""
+                            if (item && want === extractProc.forPath
                                     && extractProc.forSession === root.sessionId) {
                                 root.basePalette = c
                                 root.paletteSource = extractProc.forPath
@@ -954,6 +1491,7 @@ Singleton {
                             const c = d.output.slice(0, 16)
                             root.adjustCache[adjustProc.forKey] = c
                             root.palette = c
+                            root.refreshSemantic()
                         } else if (d.error) {
                             root.statusMsg = String(d.error)
                         }
@@ -969,13 +1507,21 @@ Singleton {
         }
     }
 
-    // wallhaven: 1 page = 24 results. `--sorting` is aether's own filter set
-    // (toplist / date_added / random / relevance / views / favorites).
+    // wallhaven: 1 page = 24 results. The search runs through
+    // scripts/wallhaven.py rather than aether's own CLI: aether's
+    // `--search-wallhaven` silently drops --ratios/--top-range/--seed and
+    // never reports the original file size, and the card footer needs both
+    // the size and the category/purity bitmasks the chips above the grid
+    // speak. wallhaven.py speaks wallhaven's v1 API directly and returns
+    // the exact fields this picker draws.
     Process {
         id: whSearchProc
         property string q: ""
         property string sorting: "toplist"
         property int pg: 1
+        property int categories: 7
+        property int purity: 1
+        property string atLeast: ""
         // Two-flag handshake, same shape as whDownloadProc: stdout can be
         // collected AFTER the process is reaped, so a run only counts as
         // finished once BOTH halves have reported. Until then `busy` stops
@@ -986,9 +1532,19 @@ Singleton {
         property bool outputFinished: false
         property bool processExited: false
         running: false
-        command: ["aether", "--wallhaven-thumbs", q,
-                  "--sorting", sorting, "--page", String(pg),
-                  "--json", "--pages", "1"]
+        command: {
+            const cmd = ["python3", root.wallhavenScript, "search"]
+            // wallhaven answers 500 on an EMPTY q, so an empty search box
+            // asks for everything instead (the site does the same).
+            if (q !== "") cmd.push(q)
+            else cmd.push("--all")
+            cmd.push("--sorting", sorting, "--page", String(pg),
+                     "--categories", root.whCategoryDigits(),
+                     "--purity", root.whPurityDigits())
+            if (atLeast !== "") cmd.push("--at-least", atLeast)
+            cmd.push("--json")
+            return cmd
+        }
 
         function finishRun() {
             if (!outputFinished || !processExited) return
@@ -1017,14 +1573,27 @@ Singleton {
                 root.whAppending = false
                 try {
                     const d = JSON.parse(text)
-                    if (Array.isArray(d.wallpapers)) {
-                        const items = d.wallpapers.map(w => ({
-                            name: (w.resolution ? w.resolution + "  " : "") + (w.id || ""),
+                    // wallhaven.py answers {"results": [...], "meta": {...}};
+                    // aether's own CLI answers {"wallpapers": [...]}. Accept
+                    // both so a switch between the two backends is invisible.
+                    const raw = d.wallpapers || d.results
+                    if (Array.isArray(raw)) {
+                        const items = raw.map(w => ({
+                            name: w.id || "",
                             path: w.path || "",
-                            previewPath: w.thumbnailPath || w.thumbURL || "",
+                            // the CDN thumb: Qt fetches these in parallel and
+                            // the grid fills in as they land
+                            thumbURL: (w.thumbs && (w.thumbs.large
+                                || w.thumbs.original)) || w.thumbURL || "",
+                            // the LOCAL copy, fetched only for the wallpaper
+                            // that is actually selected
+                            localThumb: w.thumb_path || "",
                             id: w.id || "",
                             theme: "",
-                            size: 1
+                            resolution: w.resolution || "",
+                            fileSize: w.file_size || 0,
+                            category: w.category || "",
+                            purity: w.purity || ""
                         }))
                         if (d.meta) {
                             // append runs speculatively (whPage is not
@@ -1035,8 +1604,9 @@ Singleton {
                             root.whLastPage = d.meta.last_page || 1
                             root.whTotal = d.meta.total || 0
                         }
-                        root.whLoadedFor = whSearchProc.sorting + "|" + whSearchProc.q
+                        root.whLoadedFor = root.whFilterKey()
                         root.whSearching = false
+                        root.whRetries = 0
                         if (appending) {
                             // infinite scroll: grow the list in place — the
                             // selection and the grid's scroll position must
@@ -1055,6 +1625,10 @@ Singleton {
                 } catch (e) {
                     root.statusMsg = "wallhaven search failed"
                     console.warn("wallhaven parse:", e)
+                    // wallhaven answers 500 when an anonymous client asks
+                    // too often (the API caps ~45 requests a minute), so a
+                    // failed page is worth one more try a beat later.
+                    root.scheduleWhRetry()
                 }
                 // outside the try so a parse failure cannot latch `busy`
                 whSearchProc.outputFinished = true
@@ -1065,6 +1639,31 @@ Singleton {
             whSearchProc.processExited = true
             whSearchProc.finishRun()
         }
+    }
+
+    // One retry, then give up: a page that keeps failing must not turn
+    // into a loop that hammers the API.
+    //
+    // wallhaven caps ANONYMOUS clients at roughly 45 requests a minute and
+    // answers the overflow with a 500, so the wait between tries grows:
+    // 2 s, then 6 s, then 15 s. Three tries is plenty — after that the
+    // user is told, rather than the picker spinning forever.
+    property int whRetries: 0
+    function scheduleWhRetry() {
+        if (whRetries >= 3) {
+            whRetries = 0
+            statusMsg = "wallhaven is rate limiting — try again in a minute"
+            return
+        }
+        whRetries++
+        whRetryTimer.interval = whRetries === 1 ? 2000 : (whRetries === 2 ? 6000 : 15000)
+        whRetryTimer.restart()
+    }
+    Timer {
+        id: whRetryTimer
+        interval: 2000
+        repeat: false
+        onTriggered: root.whSearch()
     }
 
     Timer {
@@ -1098,16 +1697,21 @@ Singleton {
                 root.statusMsg = "download failed"
                 return
             }
+            // a full image is now on disk: remember where it is for the
+            // editor's big preview, whichever way the user goes next
             if (thenRun === "add") root.runAdd(downloadedPath)
+            else if (thenRun === "wallpaper") root.setWallpaperFile(downloadedPath)
             else root.runApply(downloadedPath, root.palette)
         }
-
         command: ["aether", "--wallhaven-download", forId, "--json"]
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
                     const d = JSON.parse(text)
-                    if (d && d.path) whDownloadProc.downloadedPath = d.path
+                    if (d && d.path) {
+                        whDownloadProc.downloadedPath = d.path
+                        root.noteDownloaded(whDownloadProc.forId, d.path)
+                    }
                 } catch (e) { console.warn("wallhaven download parse:", e) }
                 whDownloadProc.outputFinished = true
                 whDownloadProc.finishRequest()
@@ -1119,17 +1723,30 @@ Singleton {
         }
     }
 
-    function startDownload(item) {
+    function startDownload(item, after) {
         if (!item || !item.id || applying) return
         applying = true
         statusMsg = "downloading " + item.id + " ..."
         whDownloadProc.forId = item.id
         whDownloadProc.forSession = sessionId
         whDownloadProc.downloadedPath = ""
-        whDownloadProc.thenRun = addTheme !== "" ? "add" : "apply"
+        whDownloadProc.thenRun = after || (addTheme !== "" ? "add" : "apply")
         whDownloadProc.outputFinished = false
         whDownloadProc.processExited = false
         whDownloadProc.running = true
+    }
+
+    // The full image landed on disk: remember WHERE, so the editor's big
+    // preview can show the real resolution instead of the CDN thumb.
+    function noteDownloaded(id, path) {
+        if (!id || !path) return
+        for (const it of whItems) {
+            if (it.id === id) {
+                it.downloadedPath = path
+                whItems = whItems.slice()
+                return
+            }
+        }
     }
 
     Process {
@@ -1249,6 +1866,14 @@ Singleton {
                 adjusting: root.adjusting,
                 applying: root.applying,
                 whSearching: root.whSearching,
+                whItems: root.whItems.length,
+                whLoadedFor: root.whLoadedFor,
+                semantic: Object.keys(root.semanticVars || {}).length,
+                editorImage: root.editorImage,
+                editorTitle: root.editorTitle,
+                favorites: root.favorites.length,
+                thumbPath: root.localThumbs[root.viewModel[root.currentIndex]
+                           ? root.viewModel[root.currentIndex].id : ""] || "",
                 whTotal: root.whTotal,
                 whPage: root.whPage,
                 whLastPage: root.whLastPage,

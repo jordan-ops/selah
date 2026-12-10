@@ -1,33 +1,370 @@
-#!/bin/bash
-# One-time setup for quickshell's lock screen (PamContext config: "qs-lock").
-# Writes /etc/pam.d/qs-lock — omarchy's proven faillock+unix chain minus
-# pam_systemd_home (no systemd-homed here) and minus nullok (don't allow
-# empty-password unlock on a lock screen).
+#!/usr/bin/env bash
+# qs-lock-pam — check / repair the quickshell lock screen's PAM stacks.
 #
-# Until this has run, Super+L refuses to lock and notifies instead —
-# locking into a state with no way to authenticate would strand the session.
+# The lock authenticates through TWO shell-local configs under
+# assets/pam.d/, read by Quickshell's PamContext via configDirectory —
+# fingerprint first (assets/pam.d/fprint, 3 scans then hand-off),
+# password as the fallback (assets/pam.d/passwd). Nothing under
+# /etc/pam.d is involved: living with the shell means the stacks version
+# with the dotfiles and repair WITHOUT root. That is the entire reason
+# this replaced the old script, which wrote /etc/pam.d/qs-lock and
+# re-exec'd sudo — a lock screen whose first-run setup demands a password
+# is one nobody can finish, and its hint became a dead end on a locked
+# box.
+#
+#   qs-lock-pam          check both stacks + fingerprint readiness.
+#                        exit 0 = the lock CAN authenticate,
+#                        1 = it cannot (Super+L refuses and notifies).
+#   qs-lock-pam --fix    write any MISSING stack from the templates
+#                        below. Never overwrites an existing file.
+#   -h, --help           this text.
+#
+# QSCONFIG_DIR selects the config to inspect (same knob
+# scripts/qs-settings-check.sh uses) and defaults to
+# ~/.config/quickshell — deliberately NOT derived from $0, because this
+# script is reached through ~/.local/bin symlinks that can sit in a
+# different checkout than the config the shell actually reads. Every
+# run prints the path it resolved so there is no ambiguity about which
+# config was judged.
+#
+# Severity: only PASSWORD-stack problems set the exit status. Fingerprint
+# trouble is advisory — the password fallback must keep working, so a
+# dead reader or an uninstalled fprintd can never justify refusing to
+# lock (that would be the stranded-session failure this whole design
+# exists to prevent).
+set -u
 
-set -euo pipefail
+CONF_DIR="${QSCONFIG_DIR:-$HOME/.config/quickshell}"
+PAM_DIR="$CONF_DIR/assets/pam.d"
+PAM_MODDIRS=(/usr/lib/security /lib/security /usr/lib64/security /lib64/security)
+# USB vendor IDs of common fingerprint readers. Heuristic only — fprintd
+# answers authoritatively once installed; this exists so the report is
+# useful BEFORE the packages are, which is exactly when it matters.
+FP_VIDS="06cb 138a 27c6 04f3 0bda 258a 0483 1c7a 0a5c"
 
-if (( EUID == 0 )); then
-    export PATH=/usr/bin:/bin:/usr/sbin:/sbin
-else
-    echo "Needs root to write /etc/pam.d/qs-lock — re-running with sudo..."
-    exec sudo -- "$0" "$@"
+fails=0
+mode=check
+
+ok()   { printf '  ok    %s\n' "$1"; }
+warn() { printf '  warn  %s\n' "$1"; }
+bad()  { printf '  FAIL  %s\n' "$1"; fails=$((fails + 1)); }
+
+usage() {
+    cat <<'EOF'
+qs-lock-pam — check / repair the quickshell lock screen's PAM stacks
+
+  qs-lock-pam          check both stacks and report fingerprint
+                       readiness. exit 0 = the lock CAN authenticate,
+                       1 = it cannot (Super+L refuses, then notifies).
+  qs-lock-pam --fix    write any MISSING stack from built-in templates.
+                       Never overwrites an existing file.
+  -h, --help           this text.
+
+  QSCONFIG_DIR=path    config to inspect (default ~/.config/quickshell)
+
+No root needed: the stacks live in the shell's own assets/pam.d/.
+EOF
+}
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --fix)      mode=fix ;;
+        -h|--help)  usage; exit 0 ;;
+        *)          printf 'qs-lock-pam: unknown option: %s\n\n' "$1" >&2
+                    usage >&2; exit 2 ;;
+    esac
+    shift
+done
+
+# ————————————————————————————————————————————————————————————————
+# --fix: create what is missing, leave everything else alone
+# ————————————————————————————————————————————————————————————————
+
+write_stack() {
+    # Two statements, not one: bash expands every word of a `local`
+    # before executing any of it, so `dest="$PAM_DIR/$name"` would see
+    # $name still unbound and die under `set -u`.
+    local name="$1"
+    local dest="$PAM_DIR/$name"
+    if [ -e "$dest" ]; then
+        printf '  skip  %s — already exists (never overwritten)\n' "$name"
+        return 0
+    fi
+    if cat > "$dest"; then
+        printf '  wrote %s\n' "$name"
+    else
+        printf '  FAIL  could not write %s\n' "$name"
+        fails=$((fails + 1))
+        rm -f "$dest"
+    fi
+}
+
+if [ "$mode" = fix ]; then
+    if [ ! -d "$CONF_DIR" ]; then
+        printf 'qs-lock-pam: no such shell config: %s\n' "$CONF_DIR" >&2
+        printf '              point QSCONFIG_DIR at it if it lives elsewhere.\n' >&2
+        exit 1
+    fi
+    printf 'repairing %s\n' "$PAM_DIR"
+    if ! mkdir -p "$PAM_DIR"; then
+        printf 'qs-lock-pam: cannot create %s\n' "$PAM_DIR" >&2
+        exit 1
+    fi
+
+    write_stack passwd <<'PWEOF'
+#%PAM-1.0
+
+# Password stack for the quickshell lock screen. Read by
+# Quickshell.Services.Pam through configDirectory (see LockAuth.qml),
+# NOT by /etc/pam.d — it lives with the shell so it versions with the
+# dotfiles. Quickshell only evaluates `auth` rules (the v0.3.2 docs are
+# explicit that other types need root to check), hence no account /
+# session / password sections here.
+#
+# Deliberately NOT nullok: an empty password must never unlock.
+#
+# preauth is `required`, not `requisite`, on purpose — a missing or
+# broken /etc/security/faillock.conf must degrade to "still
+# authenticates" rather than "cannot authenticate at all", because the
+# failure mode of `requisite` here is a session stranded behind a lock
+# with no way through (TTY recovery only).
+#
+# The faillock messages arrive UNmuted (no `silent`): LockAuth parses
+# them to tell "your account is locked, N minutes left" apart from
+# "wrong password", which is the difference between a useful lock screen
+# and one that just says failed forever.
+#
+#   line 2 success=1  -> correct password skips line 3 (no tally written)
+#   line 2 default=bad-> wrong password falls into line 3, which is
+#                        [default=die] so the stack ends right there
+#   line 4 authsucc   -> resets the tally on success, and fails if
+#                        preauth did (i.e. the account is still locked)
+
+auth       required                    pam_faillock.so     preauth
+auth       [success=1 default=bad]     pam_unix.so         try_first_pass
+auth       [default=die]               pam_faillock.so     authfail
+auth       required                    pam_faillock.so     authsucc
+PWEOF
+
+    write_stack fprint <<'FPEOF'
+#%PAM-1.0
+
+# Fingerprint stack — its OWN PamContext in LockAuth.qml, separate from
+# `passwd`. pam_fprintd's man page, LIMITATIONS, is why they cannot be
+# one stack:
+#
+#   "The PAM stack is by design a serialised authentication, so it is
+#    not possible for pam_fprintd to allow authentication through
+#    passwords and fingerprints at the same time. It is up to the
+#    application using the PAM services to implement separate PAM
+#    processes and run separate authentication stacks separately. This
+#    is the way multiple authentication methods are made available to
+#    users of gdm for example."
+#
+# LockAuth.qml is that application: it runs this stack first, and falls
+# through to `passwd` when this one fails.
+#
+# max-tries=3  three scans before this stack FAILS and the user is
+#              expected to start typing. 3 is the module's own default
+#              (min 1, negative = never give up) — written out because
+#              this number IS the hand-off threshold, so it should be
+#              visible rather than inherited.
+# timeout=30   seconds before the stack fails anyway; module default.
+#              Negative = wait forever, which is NOT what a lock screen
+#              wants — it would sit here instead of offering the
+#              password prompt.
+#
+# One required rule: the docs note PAM errors out with an undocumented
+# failure if no rule is `required`.
+
+auth       required                    pam_fprintd.so      max-tries=3 timeout=30
+FPEOF
+
+    printf '\n'
 fi
 
-cat > /etc/pam.d/qs-lock <<'EOF'
-#%PAM-1.0
-auth       required                    pam_faillock.so preauth silent deny=10 unlock_time=120
-auth       [success=1 default=bad]     pam_unix.so try_first_pass
-auth       [default=die]               pam_faillock.so authfail deny=10 unlock_time=120
-auth       optional                    pam_permit.so
-auth       required                    pam_env.so
-auth       required                    pam_faillock.so authsucc
-account    include                     system-local-login
-EOF
+# ————————————————————————————————————————————————————————————————
+# check
+# ————————————————————————————————————————————————————————————————
 
-chmod 644 /etc/pam.d/qs-lock
+if [ ! -d "$CONF_DIR" ]; then
+    printf 'qs-lock-pam: no such shell config: %s\n' "$CONF_DIR" >&2
+    printf '              set QSCONFIG_DIR if it lives elsewhere.\n' >&2
+    exit 1
+fi
 
-echo "Installed /etc/pam.d/qs-lock — quickshell lock screen can now authenticate."
-echo "Test it: press Super+L (or: qs ipc call lock lock)"
+printf 'qs-lock-pam — quickshell lock screen PAM\n'
+printf 'config: %s\n\n' "$(readlink -f "$CONF_DIR")"
+
+module_exists() {
+    local mod="$1" d
+    case "$mod" in
+        /*) [ -f "$mod" ] ;;
+        *)  for d in "${PAM_MODDIRS[@]}"; do
+                [ -f "$d/$mod" ] && return 0
+            done
+            return 1 ;;
+    esac
+}
+
+# check_stack <label> <path> <blocker|advisory>
+#
+# blocker:   a problem sets the exit status — Super+L cannot authenticate
+# advisory:  reported, but the password fallback still carries the lock
+check_stack() {
+    local label="$1" path="$2" severity="$3" fn=warn
+    [ "$severity" = blocker ] && fn=bad
+
+    if [ ! -f "$path" ]; then
+        $fn "$label: missing"
+        printf '        fix with: qs-lock-pam --fix\n'
+        return 0
+    fi
+    [ -r "$path" ] || { $fn "$label: present but not readable"; return 0; }
+    ok "$label: present ($(wc -l < "$path" | tr -d ' ') lines)"
+
+    # PAM rejects a stack with no `required` rule (the v0.3.2 docs call
+    # this out as an undocumented failure), so this is the check that
+    # matters most after mere existence.
+    local req
+    req=$(grep -cE '^[[:space:]]*auth[[:space:]]+(required|requisite)([[:space:]]|$)' "$path" 2>/dev/null || true)
+    if [ "${req:-0}" -gt 0 ] 2>/dev/null; then
+        ok "$label: $req auth rule(s) required/requisite"
+    else
+        $fn "$label: no 'auth ... required' rule — PAM refuses such a stack"
+    fi
+
+    # Only auth lines: quickshell evaluates auth exclusively, so a module
+    # referenced from an account/session line is not our concern here.
+    local mods mod missing=0
+    mods=$(grep -E '^[[:space:]]*auth[[:space:]]' "$path" 2>/dev/null \
+           | grep -oE '[^[:space:]]+\.so' | sort -u || true)
+    if [ -z "$mods" ]; then
+        $fn "$label: no .so module referenced on any auth line"
+    else
+        for mod in $mods; do
+            if ! module_exists "$mod"; then
+                $fn "$label: module not found: $mod"
+                missing=1
+            fi
+        done
+        [ "$missing" = 0 ] && ok "$label: all modules resolve under /usr/lib/security"
+    fi
+
+    # Two deliberate omissions, guarded so they cannot drift back in.
+    if grep -qE '^[[:space:]]*auth[[:space:]].*[[:space:]]nullok([[:space:]]|$)' "$path"; then
+        warn "$label: 'nullok' present — an EMPTY password could unlock"
+    fi
+    if grep -qE '^[[:space:]]*auth[[:space:]].*[[:space:]]silent([[:space:]]|$)' "$path"; then
+        warn "$label: 'silent' on a faillock rule — lockout notices never reach the UI"
+    fi
+}
+
+printf 'password stack (the failsafe — this one gates Super+L)\n'
+check_stack "assets/pam.d/passwd" "$PAM_DIR/passwd" blocker
+
+printf '\nfingerprint stack (advisory — password still works without it)\n'
+check_stack "assets/pam.d/fprint" "$PAM_DIR/fprint" advisory
+
+printf '\nfingerprint readiness\n'
+
+# Reader present? sysfs needs no tooling, so it runs first; lsusb is
+# consulted only to turn the vendor ID into a human name.
+vid=""
+for m in /sys/bus/usb/devices/*/modalias; do
+    [ -r "$m" ] || continue
+    line=$(cat "$m" 2>/dev/null) || continue
+    case "$line" in usb:v*) ;; *) continue ;; esac
+    id=${line#usb:v}
+    id=${id%%p*}
+    id=${id,,}
+    case " $FP_VIDS " in
+        *" $id "*) vid="$id"; break ;;
+    esac
+done
+if [ -n "$vid" ]; then
+    name=""
+    if command -v lsusb >/dev/null 2>&1; then
+        name=$(lsusb 2>/dev/null | grep -iE "ID[[:space:]]+$vid:" | head -n1 \
+               | sed 's/.*ID[[:space:]]\+[0-9A-Fa-f:]\+[[:space:]]*//')
+    fi
+    ok "reader: $vid${name:+ — $name}"
+else
+    warn "reader: none detected on USB (no known reader vendor)"
+fi
+
+if command -v fprintd-list >/dev/null 2>&1; then
+    ok "fprintd: installed ($(pacman -Q fprintd 2>/dev/null | awk '{print $2}'))"
+else
+    warn "fprintd: NOT installed → sudo pacman -S fprintd"
+fi
+
+if [ -f /usr/lib/security/pam_fprintd.so ]; then
+    ok "pam_fprintd.so: present"
+else
+    warn "pam_fprintd.so: NOT present → provided by the fprintd package"
+fi
+
+# Enrollment is the last gate: a reader with nothing enrolled costs three
+# scans before every password prompt, so the report must say so plainly.
+if command -v fprintd-list >/dev/null 2>&1; then
+    u="${USER:-$(id -un)}"
+    out=$(timeout 5 fprintd-list "$u" 2>&1 || true)
+    case "$out" in
+        *"Fingerprints for user"*) ok "enrolled: yes for $u" ;;
+        *"no fingers enrolled"*)   warn "enrolled: NONE → fprintd-enroll $u" ;;
+        *"No devices available"*)  warn "enrolled: cannot check — fprintd sees no device" ;;
+        *)                         warn "enrolled: unknown — $(printf '%s' "$out" | head -n1)" ;;
+    esac
+else
+    warn "enrolled: unknown until fprintd is installed"
+fi
+
+printf '\nfaillock policy (/etc/security/faillock.conf)\n'
+# Defaults compiled into pam_faillock, per faillock.conf(5). Used only
+# when the file is unreadable or the option is commented out — and every
+# line in the shipped file IS commented, so these are what is in force.
+deny=3
+unlock=600
+if [ -r /etc/security/faillock.conf ]; then
+    # Anchored without '#' so commented-out options are not mistaken for
+    # active ones — the whole file being comments is the normal state.
+    v=$(grep -E '^[[:space:]]*deny[[:space:]]*=' /etc/security/faillock.conf | tail -n1 | sed 's/.*=[[:space:]]*//')
+    [ -n "$v" ] && deny="$v"
+    v=$(grep -E '^[[:space:]]*unlock_time[[:space:]]*=' /etc/security/faillock.conf | tail -n1 | sed 's/.*=[[:space:]]*//')
+    [ -n "$v" ] && unlock="$v"
+fi
+ok "deny = $deny (wrong passwords allowed before lockout)"
+ok "unlock_time = $unlock s (0/never = needs 'faillock --reset' by hand)"
+if [ "$deny" -le 3 ] 2>/dev/null; then
+    warn "deny = $deny is tight for a lock screen — a few mis-types lock the account"
+    printf '        consider: deny = 5, unlock_time = 900\n'
+fi
+
+if command -v faillock >/dev/null 2>&1; then
+    u="${USER:-$(id -un)}"
+    tally=$(faillock --user "$u" 2>/dev/null | grep -cE '^[0-9]{4}-' || true)
+    if [ "${tally:-0}" -gt 0 ] 2>/dev/null; then
+        warn "tally: $tally failed attempt(s) recorded for $u"
+        printf '        clear with: faillock --user %s --reset   (no root)\n' "$u"
+    else
+        ok "tally: clean for $u"
+    fi
+fi
+
+# The pre-rebuild artifact. Harmless, but worth naming: leaving a dead
+# config around invites the assumption it is still in use.
+if [ -e /etc/pam.d/qs-lock ]; then
+    printf '\nlegacy\n'
+    printf '  note  /etc/pam.d/qs-lock exists but is OBSOLETE — nothing reads it\n'
+    printf '        (kept as a rollback; the lock now uses %s)\n' "${PAM_DIR#"$CONF_DIR"/}"
+fi
+
+printf '\n'
+if [ "$fails" -gt 0 ]; then
+    printf 'RESULT: %d problem(s) — the lock screen CANNOT authenticate.\n' "$fails"
+    printf '        Super+L will refuse to engage and notify instead.\n'
+    exit 1
+fi
+printf 'RESULT: OK — the lock screen can authenticate.\n'
+exit 0

@@ -133,7 +133,7 @@ Item {
             height: inner.implicitHeight + 24
             radius: 16
             color: Services.Colors.surface
-            border.color: Services.Colors.low
+            border.color: Qt.rgba(Services.Colors.outlineVariant.r, Services.Colors.outlineVariant.g, Services.Colors.outlineVariant.b, 0.35)
             border.width: 1
 
             Column {

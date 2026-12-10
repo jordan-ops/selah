@@ -10,6 +10,14 @@ Item {
 
     property bool isToggleOn: false
     property bool showIcons: true
+    property bool autoToggle: true
+    property color activeTrackColor: Colors.primary
+    property color inactiveTrackColor: Colors.surfaceContainerHighest
+    property color outlineColor: Colors.outline
+    property color activeHandleColor: Colors.primaryText
+    property color inactiveHandleColor: Colors.outline
+    property color activeIconColor: Colors.primary
+    property color inactiveIconColor: Colors.surfaceContainerHighest
     signal toggled(bool state)
 
     implicitHeight: 32
@@ -39,33 +47,49 @@ Item {
         id: track
         anchors.fill: parent
         radius: height / 2
-        color: root.isToggleOn ? Colors.primary : Colors.surfaceContainerHighest
+        color: root.isToggleOn ? root.activeTrackColor : root.inactiveTrackColor
 
         border.width: root.isToggleOn ? 0 : 2 * root._s
-        border.color: Colors.outline
+        border.color: root.outlineColor
 
         Behavior on color {
             ColorAnimation {
                 duration: M3Motion.effects.defaultDuration
                 easing.type: Easing.BezierSpline
-                easing.bezierCurve: M3Motion.effects.curve
+                easing.bezierCurve: root._standard // Nebula port: one curve for the whole toggle
             }
         }
         Behavior on border.width {
             NumberAnimation {
-                duration: M3Motion.effects.fastDuration
+                duration: M3Motion.effects.defaultDuration
                 easing.type: Easing.BezierSpline
-                easing.bezierCurve: M3Motion.effects.curve
+                easing.bezierCurve: root._standard // Nebula port: 230ms, same curve
             }
         }
 
         MouseArea {
             id: toggleArea
             anchors.fill: parent
+            hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
             onClicked: {
-                root.isToggleOn = !root.isToggleOn
-                root.toggled(root.isToggleOn)
+                const next = !root.isToggleOn
+                if (root.autoToggle) root.isToggleOn = next
+                root.toggled(next)
+            }
+        }
+
+        // M3 hover/press state halo around the handle
+        Rectangle {
+            width: 38 * root._s
+            height: 38 * root._s
+            radius: width / 2
+            anchors.verticalCenter: parent.verticalCenter
+            x: root._handleCenter - width / 2
+            color: root.isToggleOn ? root.activeTrackColor : root.outlineColor
+            opacity: toggleArea.pressed ? 0.16 : (toggleArea.containsMouse ? 0.10 : 0)
+            Behavior on opacity {
+                NumberAnimation { duration: M3Motion.effects.fastDuration }
             }
         }
 
@@ -76,7 +100,7 @@ Item {
             height: root._handleSize
             radius: width / 2
             x: root._handleCenter - width / 2
-            color: root.isToggleOn ? Colors.primaryText : Colors.outline
+            color: root.isToggleOn ? root.activeHandleColor : root.inactiveHandleColor
 
             Behavior on width {
                 NumberAnimation {
@@ -99,8 +123,8 @@ Item {
                 content: root.isToggleOn ? "check" : "close"
                 iconSize: 16 * root._s
                 fill: 1
-                customColor: root.isToggleOn ? Colors.primary
-                                             : Colors.surfaceContainerHighest
+                customColor: root.isToggleOn ? root.activeIconColor
+                                             : root.inactiveIconColor
             }
         }
     }

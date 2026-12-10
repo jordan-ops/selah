@@ -65,7 +65,7 @@ Item {
             height: cardCol.implicitHeight + 28
             radius: 16
             color: Services.Colors.surface
-            border.color: Services.Colors.low
+            border.color: Qt.rgba(Services.Colors.outlineVariant.r, Services.Colors.outlineVariant.g, Services.Colors.outlineVariant.b, 0.35)
             border.width: 1
 
             Column {
@@ -268,7 +268,7 @@ Item {
                                     width: parent.width - 44
                                     height: 28
                                     radius: 6
-                                    color: Services.Colors.background
+                                    color: Services.Colors.surfaceContainerLowest
                                     border.color: pwField.activeFocus ? Services.Colors.accent
                                                 : Services.Colors.low
                                     border.width: 1

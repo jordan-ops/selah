@@ -79,9 +79,9 @@ Singleton {
         return _hex(hue2(p, q, h + 1 / 3) * 255, hue2(p, q, h) * 255, hue2(p, q, h - 1 / 3) * 255)
     }
 
-    // WCAG-ish contrast, but between OUR two palette endpoints instead of
-    // pure black/white — dark cards get the cream text, light/cream
-    // surfaces get the dark green, so no widget ever prints #fff/#000
+    // WCAG contrast between our two palette endpoints first, then falls back
+    // to contrastAgainst (hue-preserving step toward white/black) if neither
+    // endpoint clears 4.5:1 on bg (matches services/Colors.qml).
     function on(bg) {
         const r = _rgb(bg)
         if (!r) return String(_text)
@@ -94,7 +94,11 @@ Singleton {
         const ratio = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
         const cream = lumOf(_rgb(_text))
         const dark = lumOf(_rgb(_bg))
-        return ratio(cream, lum) >= ratio(dark, lum) ? String(_text) : String(_bg)
+        const rCream = ratio(cream, lum)
+        const rDark = ratio(dark, lum)
+        const best = rCream >= rDark ? _text : _bg
+        if (Math.max(rCream, rDark) >= 4.5) return String(best)
+        return String(Services.Colors.contrastAgainst(best, bg, 4.5))
     }
 
     // ── our live palette ──────────────────────────────────────────────
@@ -114,7 +118,7 @@ Singleton {
     readonly property string surface:  mix(String(_bg), String(_text), 0.05)
     readonly property string surfaceText: String(_text)
     readonly property string surfaceVariant: String(_variant)
-    readonly property string surfaceVariantText: String(_variantOn)
+    readonly property string surfaceVariantText: String(Services.Colors.surfaceVariantText)
 
     // elevation: every step lifts the background toward our cream text,
     // never toward pure white — the ramp keeps the palette's warm green

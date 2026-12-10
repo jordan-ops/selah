@@ -33,9 +33,12 @@ Singleton {
             ? (Mango.focusedClient?.is_fullscreen ?? false)
             : (Hyprland.focusedMonitor?.activeWorkspace?.hasFullscreen ?? false)
 
-    // Focus the given tag (mango) / workspace (Hyprland) on this monitor.
+    // Focus the given tag (mango) / workspace (Hyprland) on this session's
+    // compositor. hyprctl dispatch is Lua-wrapped here — the bare
+    // `workspace N` form parse-errors (`')' expected near 'N'`), so the
+    // call goes through the wrapper's focus function like the overview does.
     function viewTag(n) {
         if (root.isMango) Mango.dispatch(`view,${n},0`)
-        else Hyprland.dispatch("workspace " + n)
+        else Hyprland.dispatch(`hl.dsp.focus({ workspace = ${n} })`)
     }
 }

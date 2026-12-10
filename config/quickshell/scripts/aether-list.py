@@ -40,6 +40,22 @@ EXTRA_DIRS = [HOME / ".local" / "share" / "aether" / "wallpapers"]
 IMAGE_EXT = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".avif"}
 
 
+def resolution(path):
+    """Return "WxH", or "" when the file cannot be read.
+
+    Pillow only reads the header, so this is a cheap stat for every
+    wallpaper in the library — the picker's card footer prints the
+    resolution, exactly like aether's own grid.
+    """
+    try:
+        from PIL import Image
+        with Image.open(path) as im:
+            w, h = im.size
+            return f"{w}x{h}"
+    except Exception:
+        return ""
+
+
 def aether_scan():
     """aether's listing, previews included. Degrades to a bare scan on error."""
     try:
@@ -94,6 +110,7 @@ def theme_groups(owners, preview_of):
                 "name": f.name,
                 "previewPath": info.get("previewPath", ""),
                 "size": info.get("size", f.stat().st_size),
+                "resolution": resolution(str(f)),
                 "modTime": info.get("modTime", 0),
                 "theme": tdir.name,
             })
@@ -137,6 +154,7 @@ def main():
             "name": pathlib.Path(w["path"]).name,
             "previewPath": w.get("previewPath", ""),
             "size": w.get("size", 0),
+            "resolution": resolution(w["path"]),
             "modTime": w.get("modTime", 0),
             "theme": "",
         })
@@ -152,7 +170,9 @@ def main():
                 continue
             seen.add(real)
             local.append({"path": str(f), "name": f.name, "previewPath": "",
-                          "size": f.stat().st_size, "modTime": 0, "theme": ""})
+                          "size": f.stat().st_size,
+                          "resolution": resolution(str(f)),
+                          "modTime": 0, "theme": ""})
 
     # Most wallpapers first: a theme with one image should not sit above a
     # nine-image one when you are looking for variety.

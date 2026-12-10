@@ -4,6 +4,8 @@
 
 import "../modules"
 import "../services" as Services
+import "../settings"
+import "../widgets" as Widgets
 import QtQuick
 import Quickshell
 import Quickshell.Networking
@@ -16,9 +18,13 @@ import Quickshell.Widgets
 // bar and this panel never disagree about what the battery looks like.
 Rectangle {
     // NOTE: Bar.qml's modes table ("controlcenter" size entry) needs to
-    // match this — 760 / 440 (440 grew from 380 when the toggles went
-    // 2 rows to 3). The advanced side popup deliberately keeps ITS 380:
-    // it sizes from ControlCenterAdvanced's own card, not from the pill.
+    // match this — 760 / 500 (440 grew from 380 when the toggles went
+    // 2 rows to 3; 500 grew from 440 when the content went readable-size
+    // — the old 440 couldn't even hold the left column: header + status +
+    // 3x3 grid + 2 sliders = 402 of 408 inner px, so the weather card
+    // hung off the bottom edge). The advanced side popup deliberately
+    // keeps ITS 380: it sizes from ControlCenterAdvanced's own card,
+    // not from the pill.
     // 760 (was 600) is what gives the notification column room: the left
     // column is a fixed 340, so the notif column went 212 → 372 — the old
     // strip was too narrow to read a notification body in.
@@ -76,8 +82,8 @@ Rectangle {
     }
 
     width: 760
-    height: 440
-    radius: 18
+    height: 500
+    radius: 20  // Nebula: panel card = extraLarge
     // panel (alpha'd) over the pill's own panel fill: two layers, so the
     // control center reads slightly more opaque than the bare bar at
     // transparency > 0 — never a fully solid slab either way. At 0 both
@@ -116,7 +122,7 @@ Rectangle {
                 id: ccHeader
 
                 width: parent.width
-                height: 26
+                height: 30
                 spacing: 8
 
                 Text {
@@ -125,34 +131,47 @@ Rectangle {
                     font.family: Services.Fonts.family
                     text: "Control center"
                     color: Services.Colors.text
-                    font.pixelSize: 15
+                    font.pixelSize: 17
                     font.bold: true
-                    height: 26
+                    height: 30
                     verticalAlignment: Text.AlignVCenter
                 }
 
                 Item {
-                    width: Math.max(4, parent.width - ccTitle.width - ccGear.width - parent.spacing * 2)
+                    width: Math.max(4, parent.width - ccTitle.width - ccGearWrap.width - parent.spacing * 2)
                     height: 1
                 }
 
-                Text {
-                    id: ccGear
+                Rectangle {
+                    id: ccGearWrap
+                    width: 28
+                    height: 28
+                    radius: 14
+                    anchors.verticalCenter: parent.verticalCenter
+                    color: ccGearMa.containsMouse ? Services.Colors.surfaceContainerHighest : "transparent"
+                    Behavior on color {
+                        ColorAnimation {
+                            duration: Services.Motion.effectsFast
+                            easing.type: Easing.BezierSpline
+                            easing.bezierCurve: Services.Motion.standardCurve
+                        }
+                    }
 
-                    font.family: Services.Fonts.family
-                    text: "󰒓"
-                    font.pixelSize: 14
-                    color: Services.Colors.textMuted
-                    height: 26
-                    verticalAlignment: Text.AlignVCenter
+                    Widgets.MaterialIconSymbol {
+                        id: ccGear
+                        anchors.centerIn: parent
+                        content: "settings"
+                        iconSize: 18
+                        customColor: ccGearMa.containsMouse ? Services.Colors.text : Services.Colors.textMuted
+                    }
 
                     MouseArea {
+                        id: ccGearMa
                         anchors.fill: parent
-                        anchors.margins: -8
+                        hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: Services.SettingsApp.toggle()
                     }
-
                 }
 
             }
@@ -164,8 +183,8 @@ Rectangle {
                 id: statusGroupCC
 
                 width: parent.width
-                height: 44
-                radius: 14
+                height: 52
+                radius: 16  // Nebula: inner strip card
                 color: Services.Colors.surface
 
                 BatteryRing {
@@ -194,7 +213,7 @@ Rectangle {
                         font.family: Services.Fonts.family
                         text: Services.Battery.percent + "%"
                         color: Services.Colors.text
-                        font.pixelSize: 13
+                        font.pixelSize: 15
                         font.bold: true
                     }
 
@@ -202,7 +221,7 @@ Rectangle {
                         font.family: Services.Fonts.family
                         text: Services.Battery.charging ? "Charging" : "On battery"
                         color: Services.Colors.textMuted
-                        font.pixelSize: 10
+                        font.pixelSize: 12
                     }
 
                 }
@@ -214,17 +233,16 @@ Rectangle {
                     anchors.leftMargin: Services.Battery.hasBattery ? 14 : 8
                     anchors.verticalCenter: parent.verticalCenter
                     width: 1
-                    height: 26
+                    height: 30
                     color: Qt.rgba(Services.Colors.text.r, Services.Colors.text.g, Services.Colors.text.b, 0.15)
                 }
 
-                Text {
+                Widgets.MaterialIconSymbol {
                     id: netIcon
 
-                    font.family: Services.Fonts.family
-                    text: Services.Network.glyph
-                    font.pixelSize: 14
-                    color: Services.Network.connected ? Services.Colors.text : Services.Colors.textMuted
+                    content: Services.Network.iconName
+                    iconSize: 18
+                    customColor: Services.Network.connected ? Services.Colors.text : Services.Colors.textMuted
                     anchors.left: statusDivider.right
                     anchors.leftMargin: 12
                     anchors.verticalCenter: parent.verticalCenter
@@ -243,7 +261,7 @@ Rectangle {
 
                     font.family: Services.Fonts.family
                     text: Services.Network.connected ? Services.Network.name : "Offline"
-                    font.pixelSize: 12
+                    font.pixelSize: 14
                     color: Services.Colors.text
                     elide: Text.ElideRight
                     anchors.left: netIcon.right
@@ -260,13 +278,12 @@ Rectangle {
 
                 }
 
-                Text {
+                Widgets.MaterialIconSymbol {
                     id: ccPower
 
-                    font.family: Services.Fonts.family
-                    text: "⏻"
-                    font.pixelSize: 14
-                    color: Services.Colors.text
+                    content: "power_settings_new"
+                    iconSize: 18
+                    customColor: Services.Colors.text
                     anchors.right: parent.right
                     anchors.rightMargin: 14
                     anchors.verticalCenter: parent.verticalCenter
@@ -305,7 +322,7 @@ Rectangle {
                 SquareToggle {
                     id: networkTile
 
-                    icon: Services.Network.glyph
+                    icon: Services.Network.iconName
                     label: "Network"
                     active: Services.Network.connected
                     onToggled: Services.Network.toggleWifi()
@@ -315,7 +332,7 @@ Rectangle {
                 SquareToggle {
                     id: bluetoothTile
 
-                    icon: "󰂯"
+                    icon: "bluetooth"
                     label: "Bluetooth"
                     active: Services.Bluetooth.powered
                     onToggled: Services.Bluetooth.toggle()
@@ -323,14 +340,14 @@ Rectangle {
                 }
 
                 SquareToggle {
-                    icon: "󰂛"
+                    icon: "notifications_off"
                     label: "DND"
                     active: Services.DoNotDisturb.enabled
                     onToggled: Services.DoNotDisturb.toggle()
                 }
 
                 SquareToggle {
-                    icon: "󰖔"
+                    icon: "nightlight"
                     label: "Night Light"
                     active: Services.NightLight.active
                     onToggled: Services.NightLight.toggle()
@@ -342,7 +359,7 @@ Rectangle {
                 SquareToggle {
                     id: audioTile
 
-                    icon: Services.Volume.muted ? "󰝟" : "󰕾"
+                    icon: Services.Volume.muted ? "volume_off" : "volume_up"
                     label: "Audio"
                     active: !Services.Volume.muted
                     onToggled: Services.Volume.toggleMute()
@@ -354,7 +371,7 @@ Rectangle {
                 SquareToggle {
                     id: recordTile
 
-                    icon: "⏺"
+                    icon: "fiber_manual_record"
                     label: Services.ScreenRecording.recording ? Services.ScreenRecording.elapsedDisplay : Services.ScreenRecording.starting ? "Starting…" : "Record"
                     active: Services.ScreenRecording.recording || Services.ScreenRecording.starting
                     onToggled: {
@@ -372,7 +389,7 @@ Rectangle {
                 SquareToggle {
                     id: gameModeTile
 
-                    icon: "󰊴"
+                    icon: "sports_esports"
                     label: "Game Mode"
                     active: Services.GameMode.enabled
                     onToggled: Services.GameMode.toggle()
@@ -386,7 +403,7 @@ Rectangle {
                 SquareToggle {
                     id: keepAwakeTile
 
-                    icon: "󰃖"
+                    icon: "coffee"
                     label: "Keep Awake"
                     active: Services.KeepAwake.active
                     onToggled: Services.KeepAwake.toggle()
@@ -400,7 +417,7 @@ Rectangle {
                 // NOW regardless of the flag (the launcher's `force`, same
                 // as System > Screensaver).
                 SquareToggle {
-                    icon: "\u{F0904}" // nf-md-power_sleep
+                    icon: "bedtime"
                     label: "Screen Saver"
                     active: Services.Screensaver.enabled
                     onToggled: Services.Screensaver.toggle()
@@ -409,97 +426,52 @@ Rectangle {
 
             }
 
-            // Brightness + volume sliders, same visual language as the
-            // bar's OSD bar.
-            QSSlider {
+            // Brightness + volume sliders — M3 Expressive split-track sliders.
+            Row {
                 width: parent.width
-                icon: "󰃟"
-                value: Services.Brightness.level
-                onMoved: (v) => {
-                    return Services.Brightness.setLevel(v);
+                height: 32
+                spacing: 10
+
+                Widgets.MaterialIconSymbol {
+                    anchors.verticalCenter: parent.verticalCenter
+                    content: "brightness_medium"
+                    iconSize: 18
+                    customColor: Services.Colors.text
+                }
+
+                SettingsFrostSlider {
+                    width: parent.width - 28
+                    height: 32
+                    from: 0
+                    to: 100
+                    step: 1
+                    suffix: "%"
+                    value: Services.Brightness.level * 100
+                    onMoved: (v) => Services.Brightness.setLevel(v / 100)
                 }
             }
 
-            QSSlider {
+            Row {
                 width: parent.width
-                icon: Services.Volume.muted ? "󰝟" : "󰕾"
-                value: Services.Volume.volume
-                onMoved: (v) => {
-                    return Services.Volume.setVolume(v);
+                height: 32
+                spacing: 10
+
+                Widgets.MaterialIconSymbol {
+                    anchors.verticalCenter: parent.verticalCenter
+                    content: Services.Volume.muted ? "volume_off" : "volume_up"
+                    iconSize: 18
+                    customColor: Services.Volume.muted ? Services.Colors.textMuted : Services.Colors.text
                 }
-            }
 
-            // weather — same wttr.in reading as the clock card's strip,
-            // shown here as a compact chip: glyph + temp + condition.
-            // Clicking refreshes; right-click opens the forecast in the
-            // browser (wttr.in renders a nice ANSI page).
-            Rectangle {
-                width: parent.width
-                height: 56
-                radius: 10
-                color: Services.Colors.surface
-                border.color: Services.Colors.low
-                border.width: 1
-
-                Row {
-                    anchors.fill: parent
-                    anchors.margins: 10
-                    spacing: 10
-
-                    Text {
-                        font.family: Services.Fonts.family
-                        text: Services.Weather.glyph
-                        font.pixelSize: 24
-                        color: Services.Colors.text
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
-
-                    Column {
-                        spacing: 2
-                        anchors.verticalCenter: parent.verticalCenter
-
-                        Text {
-                            font.family: Services.Fonts.family
-                            text: Services.Weather.ok
-                                ? Math.round(Services.Weather.tempNum) + "°"
-                                : "—"
-                            font.pixelSize: 14
-                            font.bold: true
-                            color: Services.Colors.text
-                        }
-
-                        Text {
-                            font.family: Services.Fonts.family
-                            text: Services.Weather.ok
-                                ? Services.Weather.desc
-                                : "Loading…"
-                            font.pixelSize: 11
-                            color: Services.Colors.textMuted
-                            elide: Text.ElideRight
-                        }
-                    }
-
-                    Item { width: 0; height: 0 }
-
-                    Text {
-                        font.family: Services.Fonts.family
-                        text: Services.Weather.fetching ? "⟳" : "↻"
-                        font.pixelSize: 13
-                        color: Services.Colors.accent
-                        anchors.verticalCenter: parent.verticalCenter
-
-                        MouseArea {
-                            anchors.fill: parent
-                            anchors.margins: -6
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: (mouse) => {
-                                if (mouse.button === Qt.RightButton)
-                                    Quickshell.execDetached(["xdg-open", "https://wttr.in/"])
-                                else
-                                    Services.Weather.refresh()
-                            }
-                        }
-                    }
+                SettingsFrostSlider {
+                    width: parent.width - 28
+                    height: 32
+                    from: 0
+                    to: 100
+                    step: 1
+                    suffix: "%"
+                    value: Services.Volume.volume * 100
+                    onMoved: (v) => Services.Volume.setVolume(v / 100)
                 }
             }
 
@@ -523,12 +495,13 @@ Rectangle {
             // media — compact row showing the current track with artwork,
             // play/pause and skip. Tapping opens the full media card in
             // the bar pill; clicking artwork does the same.
+            // Nebula port: card = radius 20, surfaceContainerHigh, outline hairline
             Rectangle {
                 width: parent.width
                 height: 64
-                radius: 10
-                color: Services.Colors.surface
-                border.color: Services.Colors.low
+                radius: 20
+                color: Services.Colors.surfaceContainerHigh
+                border.color: Qt.rgba(Services.Colors.outlineVariant.r, Services.Colors.outlineVariant.g, Services.Colors.outlineVariant.b, 0.35)
                 border.width: 1
 
                 Row {
@@ -541,17 +514,17 @@ Rectangle {
                     Rectangle {
                         width: 48
                         height: 48
-                        radius: 8
+                        radius: 12  // Nebula tile radius
                         clip: true
-                        color: "transparent"
+                        color: Services.Colors.surfaceContainer
                         anchors.verticalCenter: parent.verticalCenter
 
                         Image {
                             id: ccArt
                             anchors.fill: parent
                             source: Services.Media.artUrl !== "" ? Services.Media.artUrl : Services.Media.appIconSource
-                            fillMode: Image.PreserveAspectFit
-                        cache: true
+                            fillMode: Image.PreserveAspectCrop
+                            cache: true
                         }
 
                         MouseArea {
@@ -565,6 +538,7 @@ Rectangle {
                     Column {
                         spacing: 2
                         anchors.verticalCenter: parent.verticalCenter
+                        width: Math.max(60, parent.width - 48 - transportRow.width - parent.spacing * 2)
 
                         Text {
                             font.family: Services.Fonts.family
@@ -573,7 +547,7 @@ Rectangle {
                             font.bold: true
                             color: Services.Colors.text
                             elide: Text.ElideRight
-                            width: 160
+                            width: parent.width
                         }
 
                         Text {
@@ -582,21 +556,19 @@ Rectangle {
                             font.pixelSize: 10
                             color: Services.Colors.textMuted
                             elide: Text.ElideRight
-                            width: 160
+                            width: parent.width
                         }
                     }
 
-                    Item { width: 0; height: 0 }
-
                     Row {
+                        id: transportRow
                         spacing: 6
                         anchors.verticalCenter: parent.verticalCenter
 
-                        Text {
-                            font.family: Services.Fonts.family
-                            text: "⏮"
-                            font.pixelSize: 14
-                            color: Services.Media.hasPlayer ? Services.Colors.text : Services.Colors.textMuted
+                        Widgets.MaterialIconSymbol {
+                            content: "skip_previous"
+                            iconSize: 18
+                            customColor: Services.Media.hasPlayer ? Services.Colors.text : Services.Colors.textMuted
 
                             MouseArea {
                                 anchors.fill: parent
@@ -607,11 +579,10 @@ Rectangle {
                             }
                         }
 
-                        Text {
-                            font.family: Services.Fonts.family
-                            text: Services.Media.playing ? "⏸" : "▶"
-                            font.pixelSize: 16
-                            color: Services.Media.hasPlayer ? Services.Colors.accent : Services.Colors.textMuted
+                        Widgets.MaterialIconSymbol {
+                            content: Services.Media.playing ? "pause" : "play_arrow"
+                            iconSize: 20
+                            customColor: Services.Media.hasPlayer ? Services.Colors.accent : Services.Colors.textMuted
 
                             MouseArea {
                                 anchors.fill: parent
@@ -622,11 +593,10 @@ Rectangle {
                             }
                         }
 
-                        Text {
-                            font.family: Services.Fonts.family
-                            text: "⏭"
-                            font.pixelSize: 14
-                            color: Services.Media.hasPlayer ? Services.Colors.text : Services.Colors.textMuted
+                        Widgets.MaterialIconSymbol {
+                            content: "skip_next"
+                            iconSize: 18
+                            customColor: Services.Media.hasPlayer ? Services.Colors.text : Services.Colors.textMuted
 
                             MouseArea {
                                 anchors.fill: parent
@@ -647,9 +617,9 @@ Rectangle {
 
                 width: parent.width
                 height: 100
-                radius: 12
-                color: Services.Colors.surface
-                border.color: Services.Colors.low
+                radius: 20  // Nebula port: card radius
+                color: Services.Colors.surfaceContainerHigh
+                border.color: Qt.rgba(Services.Colors.outlineVariant.r, Services.Colors.outlineVariant.g, Services.Colors.outlineVariant.b, 0.35)
                 border.width: 1
 
                 Column {
@@ -807,7 +777,17 @@ Rectangle {
                     height: 24
                     radius: 12
                     width: clearAllLabel.width + 20
-                    color: Services.Colors.surface
+                    color: clearAllMa.containsMouse
+                        ? Services.Colors.surfaceContainerHighest
+                        : Services.Colors.surfaceContainer  // Nebula tonal chip
+
+                    Behavior on color {
+                        ColorAnimation {
+                            duration: Services.Motion.effectsFast
+                            easing.type: Easing.BezierSpline
+                            easing.bezierCurve: Services.Motion.standardCurve
+                        }
+                    }
 
                     Text {
                         id: clearAllLabel
@@ -821,7 +801,9 @@ Rectangle {
                     }
 
                     MouseArea {
+                        id: clearAllMa
                         anchors.fill: parent
+                        hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: Services.Notifications.history = []
                     }
@@ -851,7 +833,7 @@ Rectangle {
                 id: historyList
 
                 width: parent.width
-                height: parent.height - 144 // vitals card + title row
+                height: Math.max(80, parent.height - 218) // media (64) + vitals (100) + title (24) + 3*spacing (30)
                 clip: true
                 spacing: 8
                 model: grpModel
@@ -943,8 +925,11 @@ Rectangle {
                     }
 
                     width: historyList.width
-                    radius: 10
-                    color: Services.Colors.surface
+                    // Nebula port: notification group card
+                    radius: 20
+                    color: Services.Colors.surfaceContainerHigh
+                    border.color: Qt.rgba(Services.Colors.outlineVariant.r, Services.Colors.outlineVariant.g, Services.Colors.outlineVariant.b, 0.35)
+                    border.width: 1
                     // header (always) + folded rows when open; the spring
                     // makes expand/collapse settle like the pill morph
                     height: headerRow.height + notifsCol.height + (notifsCol.height > 0 ? 6 : 0)
@@ -973,12 +958,11 @@ Rectangle {
 
                             // fallback bell for senders with no icon — the
                             // glyph the old per-notification rows used
-                            Text {
+                            Widgets.MaterialIconSymbol {
                                 anchors.centerIn: parent
-                                text: "󰂚"
-                                font.family: Services.Fonts.family
-                                font.pixelSize: 12
-                                color: Services.Colors.accent
+                                content: "notifications"
+                                iconSize: 14
+                                customColor: Services.Colors.accent
                                 visible: groupCard.appIcon === ""
                             }
 
@@ -1035,15 +1019,21 @@ Rectangle {
 
                         }
 
-                        Text {
+                        Widgets.MaterialIconSymbol {
                             id: caret
 
-                            font.family: Services.Fonts.family
-                            text: ""
-                            font.pixelSize: 11
-                            color: Services.Colors.textMuted
+                            content: "expand_more"
+                            iconSize: 16
+                            customColor: Services.Colors.textMuted
                             anchors.verticalCenter: parent.verticalCenter
                             rotation: groupCard.open ? 0 : -90 // ▼ open, ▶ closed
+
+                            Behavior on rotation {
+                                SpringAnimation {
+                                    spring: Services.Motion.spatialFastSpring
+                                    damping: Services.Motion.spatialFastDamping
+                                }
+                            }
                         }
 
                     }
@@ -1184,7 +1174,7 @@ Rectangle {
                                                         font.family: Services.Fonts.family
                                                         font.pixelSize: 10
                                                         font.bold: true
-                                                        color: chipArea.pressed ? Services.Colors.background : Services.Colors.accent
+                                                        color: chipArea.pressed ? Services.Colors.primaryText : Services.Colors.accent
                                                     }
 
                                                     MouseArea {
@@ -1252,10 +1242,34 @@ Rectangle {
         signal rightClicked()
 
         width: 106
-        height: 64
-        radius: 14
-        color: tile.active ? Services.Colors.accent : Services.Colors.surface
-        scale: (active ? 1.04 : 1) * pressEff
+        height: 72
+        // M3 Expressive: shape morph (squircle -> pill) + tonal fill signals active state cleanly without crowding the grid
+        radius: tile.active ? 24 : 14
+        color: tile.active ? Services.Colors.accent : Services.Colors.surfaceContainerHigh
+        scale: pressEff
+
+        Behavior on radius {
+            SpringAnimation {
+                spring: Services.Motion.spatialFastSpring
+                damping: Services.Motion.spatialFastDamping
+            }
+        }
+
+        // Hover/press state layer overlay (M3 8% hover / 12% press)
+        Rectangle {
+            id: stateLayer
+            anchors.fill: parent
+            radius: parent.radius
+            color: tile.active ? Services.Colors.primaryText : Services.Colors.text
+            opacity: pressArea.pressed ? 0.12 : (pressArea.containsMouse ? 0.08 : 0)
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: Services.Motion.effectsFast
+                    easing.type: Easing.BezierSpline
+                    easing.bezierCurve: Services.Motion.standardCurve
+                }
+            }
+        }
 
         // Flash overlay — a brightness pulse on every click, independent
         // of `active` (fires even if the underlying toggle fails).
@@ -1295,30 +1309,20 @@ Rectangle {
             anchors.centerIn: parent
             spacing: 8
 
-            Text {
-                font.family: Services.Fonts.family
-                text: tile.icon
-                font.pixelSize: 22
-                color: tile.active ? Services.Colors.background : Services.Colors.text
+            Widgets.MaterialIconSymbol {
+                content: tile.icon
+                iconSize: 26
+                fill: tile.active ? 1 : 0
+                customColor: tile.active ? Services.Colors.primaryText : Services.Colors.text
                 anchors.horizontalCenter: parent.horizontalCenter
-
-                Behavior on color {
-                    ColorAnimation {
-                        duration: Services.Motion.short2
-                        easing.type: Easing.BezierSpline
-                        easing.bezierCurve: Services.Motion.standardCurve
-                    }
-
-                }
-
             }
 
             Text {
                 font.family: Services.Fonts.family
                 text: tile.label
-                font.pixelSize: 12
+                font.pixelSize: 14
                 font.bold: tile.active
-                color: tile.active ? Services.Colors.background : Services.Colors.text
+                color: tile.active ? Services.Colors.primaryText : Services.Colors.text
                 anchors.horizontalCenter: parent.horizontalCenter
                 elide: Text.ElideRight
                 width: tile.width - 12
@@ -1341,6 +1345,8 @@ Rectangle {
             id: pressArea
 
             anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
             acceptedButtons: Qt.LeftButton | Qt.RightButton
             onPressedChanged: tile.pressEff = pressed ? 0.94 : 1
             onClicked: (mouse) => {

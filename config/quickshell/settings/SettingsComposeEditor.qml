@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import "../services" as Services
+import "../widgets" as Widgets
 
 // Compose sequences — the `xcompose` row type (a card): reads
 // ~/.XCompose (creating it with the standard `include "%L"` fallback on
@@ -164,7 +165,7 @@ Item {
             height: inner.implicitHeight + 24
             radius: 16
             color: Services.Colors.surface
-            border.color: Services.Colors.low
+            border.color: Qt.rgba(Services.Colors.outlineVariant.r, Services.Colors.outlineVariant.g, Services.Colors.outlineVariant.b, 0.35)
             border.width: 1
 
             Column {
@@ -185,7 +186,7 @@ Item {
                         width: 240
                         height: 26
                         radius: 8
-                        color: Services.Colors.background
+                        color: Services.Colors.surfaceContainerLowest
                         border.width: 1
                         border.color: seqIn.activeFocus
                             ? Services.Colors.accent : Services.Colors.low
@@ -220,7 +221,7 @@ Item {
                         width: inner.width - 240 - addBtn.width - 16
                         height: 26
                         radius: 8
-                        color: Services.Colors.background
+                        color: Services.Colors.surfaceContainerLowest
                         border.width: 1
                         border.color: valIn.activeFocus
                             ? Services.Colors.accent : Services.Colors.low
@@ -398,15 +399,14 @@ Item {
                                         color: Services.Colors.textMuted
                                     }
 
-                                    Text {
-                                        font.family: Services.Fonts.family
+                                    Widgets.MaterialIconSymbol {
                                         width: 18
                                         height: parent.height
                                         verticalAlignment: Text.AlignVCenter
                                         horizontalAlignment: Text.AlignRight
-                                        text: "✕"
-                                        font.pixelSize: 12
-                                        color: delMa.containsMouse
+                                        content: "close"
+                                        iconSize: 15
+                                        customColor: delMa.containsMouse
                                             ? Services.Colors.accent : Services.Colors.textMuted
 
                                         MouseArea {

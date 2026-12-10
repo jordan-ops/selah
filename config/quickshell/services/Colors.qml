@@ -29,6 +29,7 @@ Singleton {
     readonly property color text:        Svc.Palette.text
     readonly property color critical:    Svc.Palette.critical
     readonly property color low:         Svc.Palette.low
+    readonly property color warning:     Svc.Palette.warning
 
     // historical md3 block — widgets/Colors.qml reads md3.surface_variant /
     // md3.on_surface_variant / md3.secondary_container off this
@@ -55,6 +56,81 @@ Singleton {
     // carry NO text keep plain `accent`.
     readonly property color accentSurface: root.contrastAgainst(
         accent, text, 4.5)
+
+    // ── M3 ROLE LAYER (Nebula contract, ported 2026-12) ──────────────
+    // Nebula speaks Material 3 role names (primary, surfaceContainerHigh,
+    // outlineVariant…, ~35 of them). widgets/Colors.qml has answered those
+    // names for the widget layer since the port; these bindings give the
+    // SAME answers shell-wide so bar/settings/popups can speak M3 too.
+    // Derivations mirror widgets/Colors.qml exactly (elevation lifts the
+    // background toward the text, secondary/tertiary stay inside the
+    // palette, every *Text ink is WCAG-floored against its own surface) —
+    // one palette, two facades, no drift.
+    readonly property color primary:          accent
+    readonly property color primaryText:      root.contrastAgainst(text, accent, 4.5)
+    readonly property color primaryContainer: root.mix(accent, background, 0.74)
+    readonly property color primaryContainerText:
+        root.contrastAgainst(text, primaryContainer, 4.5)
+
+    readonly property color secondary:          root.mix(text, accent, 0.45)
+    readonly property color secondaryText:      root.contrastAgainst(text, secondary, 4.5)
+    readonly property color secondaryContainer: root.mix(secondary, background, 0.72)
+    readonly property color secondaryContainerText:
+        root.contrastAgainst(text, secondaryContainer, 4.5)
+
+    readonly property color tertiary:          root.mix(accent, background, 0.45)
+    readonly property color tertiaryText:      root.contrastAgainst(text, tertiary, 4.5)
+    readonly property color tertiaryContainer: root.mix(tertiary, background, 0.72)
+    readonly property color tertiaryContainerText:
+        root.contrastAgainst(text, tertiaryContainer, 4.5)
+
+    readonly property color error:          critical
+    readonly property color errorText:      root.contrastAgainst(text, critical, 4.5)
+    readonly property color errorContainer: root.mix(critical, background, 0.76)
+    readonly property color errorContainerText:
+        root.contrastAgainst(text, errorContainer, 4.5)
+
+    // elevation ladder — base stays `background` (the shell's real
+    // surface); steps lift toward the text, never toward white, so the
+    // palette's cast survives the ramp. surfaceContainerLowest drops
+    // below the base (mix toward black) exactly like Nebula's ramp.
+    readonly property color surfaceDim:                root.mix(background, Qt.rgba(0,0,0,1), 0.15)
+    readonly property color surfaceBright:             root.mix(background, text, 0.12)
+    readonly property color surfaceContainerLowest:    root.mix(background, Qt.rgba(0,0,0,1), 0.10)
+    readonly property color surfaceContainerLow:      root.mix(background, text, 0.03)
+    readonly property color surfaceContainer:          root.mix(background, text, 0.06)
+    readonly property color surfaceContainerHigh:      root.mix(background, text, 0.10)
+    readonly property color surfaceContainerHighest:   root.mix(background, text, 0.15)
+
+    readonly property color surfaceVariant:
+        Svc.Palette.md3.surface_variant || surface
+    readonly property color surfaceVariantText: root.ensureContrast(
+        Svc.Palette.md3.on_surface_variant || textMuted, 3.0)
+
+    readonly property color outline:        low
+    readonly property color outlineVariant: root.mix(low, background, 0.55)
+
+    readonly property color shadow: Qt.rgba(0, 0, 0, 1)
+    readonly property color scrim:  Qt.rgba(0, 0, 0, 1)
+
+    readonly property color inverseSurface:     root.mix(text, background, 0.88)
+    readonly property color inverseSurfaceText: root.contrastAgainst(
+        background, inverseSurface, 4.5)
+    readonly property color inversePrimary:     root.mix(accent, text, 0.4)
+
+    // linear blend — t = 0 → a, t = 1 → b (alpha rides `a`; every caller
+    // passes opaque tokens, so the ramp never introduces transparency)
+    function mix(a: color, b: color, t: real): color {
+        return Qt.rgba(a.r + (b.r - a.r) * t,
+                       a.g + (b.g - a.g) * t,
+                       a.b + (b.b - a.b) * t, a.a)
+    }
+
+    // ink for an M3 surface — the theme's `text`, hue-shifted only if it
+    // misses 4.5:1 on `bg` (same guarantee accentSurface gives the accent)
+    function on(bg: color): color {
+        return contrastAgainst(text, bg, 4.5)
+    }
 
     // c shifted toward white or black until it clears `min` against
     // `bg` (WCAG relative-luminance ratio). Both directions are tried

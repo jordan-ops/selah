@@ -40,6 +40,10 @@ Text {
     }
 
     Behavior on color {
-        ColorAnimation { duration: 200 }
+        ColorAnimation {
+            duration: M3Motion.effects.fastDuration
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: M3Motion.effects.curve
+        }
     }
 }

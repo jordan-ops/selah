@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import "../services" as Services
+import "../widgets" as Widgets
 
 // Stateful toggle backed by read+toggle shell commands — the `cmdswitch`
 // row type, for booleans that live outside hyprctl (nmcli radio,
@@ -21,8 +22,8 @@ Item {
     property bool on: false
     readonly property real extraHeight: 0
 
-    width: 76
-    height: 24
+    width: 78
+    height: 26
 
     Accessible.role: Accessible.Button
     Accessible.name: (root.e && root.e.label ? root.e.label : "Toggle")
@@ -100,51 +101,19 @@ Item {
             }
         }
 
-        Rectangle {
+        Widgets.CustomToogle {
             anchors.verticalCenter: parent.verticalCenter
-            width: 44
-            height: 24
-            radius: 12
-            color: root.on ? Services.Colors.accent : Services.Colors.surface
-
-            Behavior on color {
-                ColorAnimation {
-                    duration: Services.Motion.effectsFast
-                    easing.type: Easing.BezierSpline
-                    easing.bezierCurve: Services.Motion.emphasizedDecelerate
-                }
-            }
-
-            Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                x: root.on ? parent.width - width - 3 : 3
-                width: 18
-                height: 18
-                radius: 9
-                color: root.on ? Services.Colors.background : Services.Colors.textMuted
-
-                Behavior on color {
-                    ColorAnimation {
-                        duration: Services.Motion.effectsFast
-                        easing.type: Easing.BezierSpline
-                        easing.bezierCurve: Services.Motion.emphasizedDecelerate
-                    }
-                }
-
-                // knob throw — pop spring: quick ~246ms throw, lands clean
-                Behavior on x {
-                    SpringAnimation {
-                        spring: Services.Motion.popSpring
-                        damping: Services.Motion.popDamping
-                    }
-                }
-            }
-
-            MouseArea {
-                anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                onClicked: root.flip()
-            }
+            height: 26
+            autoToggle: false
+            isToggleOn: root.on
+            activeTrackColor: Services.Colors.accent
+            inactiveTrackColor: Services.Colors.surfaceContainerHighest
+            outlineColor: Services.Colors.outline
+            activeHandleColor: Services.Colors.primaryText
+            inactiveHandleColor: Services.Colors.outline
+            activeIconColor: Services.Colors.accent
+            inactiveIconColor: Services.Colors.surfaceContainerHighest
+            onToggled: root.flip()
         }
     }
 }

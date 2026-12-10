@@ -9,7 +9,9 @@ import Quickshell.Services.Notifications
 import Quickshell.Io
 import "../modules"
 import "../services" as Services
+import "../brand" as Brand
 import "../settings"   // SettingsWindow + SettingsFrostSlider live in settings/
+import "../widgets" as Widgets   // M3WavyProgressBar + MaterialIconSymbol (M3E kit)
 // import "./services/Colors"
 Variants {
     id: barRoot
@@ -280,6 +282,27 @@ Variants {
             // is the one that must let the wallpaper through
             color: Services.Colors.panel
 
+            // ——— Nebula port: bar drop shadow ——— Nebula's bar carries a
+            // shadow preset (float: strength 40 · offset 8 · alpha ≈0.3)
+            // so the capsule lifts off the wallpaper. quickshell 0.3.2
+            // ships no RectangularShadow, so this uses the shell's own
+            // ClockLift recipe: render the pill ONCE into a layer and let
+            // MultiEffect draw the drop shadow beneath it — one pass, so
+            // the translucent `panel` colour never double-stacks over a
+            // separate shadow source, and autoPadding makes room outside
+            // the item bounds. Geometry (mask Region item: pill) reads the
+            // item, not the layer, so input is unaffected.
+            layer.enabled: true
+            layer.smooth: true
+            layer.effect: MultiEffect {
+                shadowEnabled: true
+                shadowColor: Qt.rgba(Services.Colors.shadow.r, Services.Colors.shadow.g, Services.Colors.shadow.b, 0.30)
+                shadowBlur: 0.6
+                shadowVerticalOffset: 8
+                shadowScale: 1.0
+                autoPaddingEnabled: true
+            }
+
             // ——— one transient slot for every flash the pill shows ———
             // volume/brightness, the track that just changed and the
             // charger state all share it. osdPriority is the pecking
@@ -324,7 +347,12 @@ Variants {
                     Services.Clipboard.close()
                     event.accepted = true
                 } else if (event.key === Qt.Key_Escape && Services.ClockCard.open) {
-                    Services.ClockCard.close()
+                    // tasks view goes back to the calendar first — Esc
+                    // closes only from the calendar home view
+                    if (clockCardView.view === "tasks")
+                        clockCardView.goBack()
+                    else
+                        Services.ClockCard.close()
                     event.accepted = true
                 } else if (event.key === Qt.Key_Escape && Services.ControlCenter.open) {
                     // plain in-pill CC — the advanced popup has its own
@@ -425,11 +453,9 @@ Variants {
                 // minimal rest style: the clock-only capsule that hover-
                 // expands back to the full row (shared by the hover and
                 // click handlers below so they can't drift apart)
-                readonly property bool minimalRest: Services.Settings.minimalPill
-                    || Services.Settings.barRestStyle === "minimal"
+                readonly property bool minimalRest: Services.Settings.barRestStyle === "minimal"
 
                 onContainsMouseChanged: {
-                    console.log("[hovertest] enter/leave containsMouse=" + containsMouse + " mode=" + pill.mode + " restExpanded=" + pill.restExpanded)
                     // In minimal mode, hovering expands the pill back to
                     // the full rest content. Leaving does NOT collapse it
                     // on the spot — every leave path arms a grace timer
@@ -484,7 +510,6 @@ Variants {
                 // here read as "collapses the instant I leave".
                 interval: 2500
                 onTriggered: {
-                    console.log("[hovertest] minimalCollapse fired, containsMouse=" + hoverArea.containsMouse)
                     if (!hoverArea.containsMouse) {
                         pill.restExpanded = false
                     }
@@ -621,7 +646,7 @@ Variants {
                 : pill.osdVisible ? "osd"
                 : pill.notifVisible ? "notif"
                 : toplevel.ownsOverlay(Services.PowerMenu) ? "power"
-                : (Services.Settings.minimalPill || Services.Settings.barRestStyle === "minimal") && !restExpanded ? "minimal"
+                : Services.Settings.barRestStyle === "minimal" && !restExpanded ? "minimal"
                 : "rest"
 
             // lookup table: mode -> target size. Adding a new pill state
@@ -640,11 +665,11 @@ Variants {
                 launcher:     () => {
                     const gridH = pill.pinnedGridHeight()
                     const gridGap = gridH > 0 ? 8 : 0
-                    return Qt.size(360, 12 + 30 + 8 + gridH + gridGap + pill.confirmOverlayHeight() + 12)
+                    return Qt.size(480, 12 + 48 + 8 + gridH + gridGap + pill.confirmOverlayHeight() + 12)
                 },
                 theme:        () => Qt.size(Services.Themes.geom.pillW, 24 + pill.themeGridHeight()),
-                wallpaper:    () => Qt.size(Services.Themes.geom.pillW, 24 + pill.wallpaperStripHeight()),
-                controlcenter:() => Qt.size(760, 440),
+                wallpaper:    () => Qt.size(760, 24 + pill.wallpaperStripHeight()),
+                controlcenter:() => Qt.size(760, 500),
                 clock:        () => Qt.size(620, 520),
                 // the transient slot is shared by four flashes — a level
                 // glance and a plug event keep the compact bar, a track
@@ -1065,13 +1090,12 @@ Variants {
                 visible: (pill.mode === "osd") || opacity > 0.01
                 Behavior on opacity { NumberAnimation { duration: Services.Motion.effectsFast; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.emphasizedDecelerate } }
 
-                Text {
-                    font.family: Services.Fonts.family
+                Widgets.MaterialIconSymbol {
                     anchors.verticalCenter: parent.verticalCenter
-                    font.pixelSize: 16
-                    color: Services.Battery.charging ? Services.Colors.accent
+                    iconSize: 20
+                    customColor: Services.Battery.charging ? Services.Colors.accent
                                                      : Services.Colors.textMuted
-                    text: Services.Battery.charging ? "󰂄" : "󰁹"
+                    content: Services.Battery.charging ? "battery_charging_full" : "battery_full"
                 }
 
                 Text {
@@ -1117,7 +1141,7 @@ Variants {
                     Rectangle {
                         width: 40
                         height: 40
-                        radius: 8
+                        radius: 12  // Nebula: thumb radius
                         color: Services.Colors.surfaceAlt
                         clip: true
                         anchors.verticalCenter: parent.verticalCenter
@@ -1198,17 +1222,16 @@ Variants {
                     width: parent.width
                     spacing: 8
 
-                    Text {
-                        font.family: Services.Fonts.family
+                    Widgets.MaterialIconSymbol {
                         anchors.verticalCenter: parent.verticalCenter
-                        font.pixelSize: 16
-                        color: {
+                        iconSize: 18
+                        customColor: {
                             if (!pill.currentNotification) return Services.Colors.text
                             if (pill.currentNotification.urgency === NotificationUrgency.Critical) return Services.Colors.critical
                             if (pill.currentNotification.urgency === NotificationUrgency.Low) return Services.Colors.low
                             return Services.Colors.accent
                         }
-                        text: "󰂚"
+                        content: "notifications"
                     }
 
                     Text {
@@ -1314,23 +1337,43 @@ Variants {
                 visible: (pill.mode === "launcher") || opacity > 0.01
                 Behavior on opacity { NumberAnimation { duration: Services.Motion.effectsFast; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.emphasizedDecelerate } }
 
-                Row {
+                // M3 search bar — tonal pill, accent ring while typing,
+                // clear button once there's text
+                Rectangle {
                     width: parent.width
-                    height: 30
-                    spacing: 8
+                    height: 48
+                    radius: 24
+                    color: Services.Colors.surfaceContainerHighest
+                    border.width: 1.5
+                    border.color: searchField.activeFocus
+                        ? Services.Colors.accent : "transparent"
 
-                    Text {
-                        font.family: Services.Fonts.family
-                        text: "󰍉"
-                        color: Services.Colors.text
-                        font.pixelSize: 15
+                    Behavior on border.color {
+                        ColorAnimation {
+                            duration: Services.Motion.effectsFast
+                            easing.type: Easing.BezierSpline
+                            easing.bezierCurve: Services.Motion.standardCurve
+                        }
+                    }
+
+                    Row {
+                    anchors.fill: parent
+                    anchors.leftMargin: 16
+                    anchors.rightMargin: 10
+                    spacing: 10
+
+                    Widgets.MaterialIconSymbol {
+                        content: "search"
+                        iconSize: 20
+                        customColor: searchField.activeFocus
+                            ? Services.Colors.accent : Services.Colors.textMuted
                         anchors.verticalCenter: parent.verticalCenter
                     }
 
                     TextInput {
                         font.family: Services.Fonts.family
                         id: searchField
-                        width: parent.width - 30
+                        width: parent.width - 86
                         color: Services.Colors.text
                         font.pixelSize: 14
                         anchors.verticalCenter: parent.verticalCenter
@@ -1395,6 +1438,41 @@ Variants {
                             }
                         }
                     }
+
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 28; height: 28; radius: 14
+                        visible: searchField.text.length > 0
+                        color: clearMa.containsMouse
+                            ? Services.Colors.surfaceContainerHighest : "transparent"
+                        scale: clearMa.pressed ? 0.9 : 1
+
+                        Behavior on scale {
+                            SpringAnimation {
+                                spring: Services.Motion.popSpring
+                                damping: Services.Motion.popDamping
+                            }
+                        }
+
+                        Widgets.MaterialIconSymbol {
+                            anchors.centerIn: parent
+                            content: "close"
+                            iconSize: 16
+                            customColor: Services.Colors.textMuted
+                        }
+
+                        MouseArea {
+                            id: clearMa
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                searchField.text = ""
+                                searchField.forceActiveFocus()
+                            }
+                        }
+                    }
+                    }
                 }
 
                 Text {
@@ -1433,10 +1511,25 @@ Variants {
 
                             Rectangle {
                                 anchors.fill: parent
-                                radius: 12
+                                radius: 16
                                 color: pinnedArea.containsMouse
-                                    ? Services.Colors.surfaceAlt
-                                    : Services.Colors.surface
+                                    ? Services.Colors.surfaceContainerHighest
+                                    : Services.Colors.surfaceContainerHigh
+                                scale: pinnedArea.pressed ? 0.93 : 1
+
+                                Behavior on color {
+                                    ColorAnimation {
+                                        duration: Services.Motion.effectsFast
+                                        easing.type: Easing.BezierSpline
+                                        easing.bezierCurve: Services.Motion.standardCurve
+                                    }
+                                }
+                                Behavior on scale {
+                                    SpringAnimation {
+                                        spring: Services.Motion.popSpring
+                                        damping: Services.Motion.popDamping
+                                    }
+                                }
 
                                 IconImage {
                                     anchors.centerIn: parent
@@ -1464,7 +1557,7 @@ Variants {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 width: tipText.implicitWidth + 12
                                 height: 22
-                                radius: 6
+                                radius: 10  // Nebula: CustomToolTip radius
                                 color: Services.Colors.surfaceAlt
                                 visible: pinnedArea.containsMouse
 
@@ -1498,12 +1591,33 @@ Variants {
                     delegate: Rectangle {
                         width: resultsList.width
                         height: 44
-                        radius: 8
+                        radius: 12  // Nebula: medium
                         // the selection is painted once by selPill below, not
                         // per row — two rows crossfading (old design) read as
                         // nothing on an all-dark theme; one moving block reads
-                        // as the selection pouring from row to row
+                        // as the selection pouring from row to row. Hover
+                        // paints a translucent tonal layer INSIDE the row —
+                        // opaque would cover selPill.
                         color: "transparent"
+                        readonly property bool current: index === Services.Launcher.selectedIndex
+
+                        Rectangle {
+                            anchors.fill: parent
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 10
+                            radius: 22
+                            color: Qt.rgba(Services.Colors.surfaceContainerHighest.r,
+                                           Services.Colors.surfaceContainerHighest.g,
+                                           Services.Colors.surfaceContainerHighest.b, 0.45)
+                            opacity: (rowMa.containsMouse && !current) ? 1 : 0
+                            Behavior on opacity {
+                                NumberAnimation {
+                                    duration: Services.Motion.effectsFast
+                                    easing.type: Easing.BezierSpline
+                                    easing.bezierCurve: Services.Motion.standardCurve
+                                }
+                            }
+                        }
 
                         Row {
                             anchors.left: parent.left
@@ -1512,7 +1626,7 @@ Variants {
                             spacing: 10
 
                             IconImage {
-                                implicitSize: 24
+                                implicitSize: 28
                                 visible: !modelData.glyph
                                 source: modelData.icon !== "" ? Quickshell.iconPath(modelData.icon, true) : ""
                                 anchors.verticalCenter: parent.verticalCenter
@@ -1529,17 +1643,44 @@ Variants {
                                 text: modelData.glyph || ""
                             }
 
-                            Text {
-                                font.family: Services.Fonts.family
-                                color: Services.Colors.text
-                                font.pixelSize: 13
+                            Column {
                                 anchors.verticalCenter: parent.verticalCenter
-                                text: modelData.name
+                                spacing: 0
+                                width: resultsList.width - 76
+
+                                Text {
+                                    font.family: Services.Fonts.family
+                                    // on the accentSurface selection block the
+                                    // theme text colour is the WCAG-guaranteed
+                                    // ink (accentSurface floors exactly that pair)
+                                    color: Services.Colors.text
+                                    font.pixelSize: 13
+                                    font.bold: current
+                                    elide: Text.ElideRight
+                                    width: parent.width
+                                    text: modelData.name
+                                }
+
+                                Text {
+                                    font.family: Services.Fonts.family
+                                    visible: !modelData.glyph
+                                        && !!(modelData.comment && modelData.comment !== "")
+                                    color: current ? Services.Colors.text
+                                                   : Services.Colors.textMuted
+                                    opacity: current ? 0.7 : 1
+                                    font.pixelSize: 10
+                                    elide: Text.ElideRight
+                                    width: parent.width
+                                    text: modelData.comment || ""
+                                }
                             }
                         }
 
                         MouseArea {
+                            id: rowMa
                             anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 Services.Launcher.launch(modelData)
                                 Services.Launcher.closeLauncher()
@@ -1563,11 +1704,16 @@ Variants {
                         id: selPill
                         parent: resultsList.contentItem
                         z: -1
-                        x: 0
+                        // 10px side margins keep the pill's rounded caps clear
+                        // of the position rail (listRail sits at width-6): a
+                        // full-width pill put the thumb's straight edge right
+                        // through the cap curve, painting a notch/tab on the
+                        // selected row's right end.
+                        x: 10
                         y: resultsList.currentItem ? resultsList.currentItem.y : 0
-                        width: resultsList.width
+                        width: resultsList.width - 20
                         height: 44
-                        radius: 8
+                        radius: 22  // Nebula: selection pill = h/2
                         visible: resultsList.currentItem != null
                         color: Services.Colors.accentSurface
 
@@ -1618,7 +1764,7 @@ Variants {
                 id: deleteConfirm
                 visible: Services.Launcher.confirmDelete && pill.mode === "launcher"
                 x: launcherContent.x
-                y: launcherContent.y + 38    // search row (30) + Column spacing (8)
+                y: launcherContent.y + 56    // search bar (48) + Column spacing (8)
                 width: launcherContent.width
                 height: pill.confirmOverlayHeight()
                 color: "transparent"
@@ -1634,7 +1780,7 @@ Variants {
                     anchors.centerIn: parent
                     width: parent.width - 16
                     height: deleteBody.implicitHeight + 26
-                    radius: 10
+                    radius: 20  // Nebula: dialog card = extraLarge
                     color: Services.Colors.surface
                     border.width: 1
                     border.color: Services.Colors.accent
@@ -1697,10 +1843,10 @@ Variants {
                             Rectangle {   // Yes
                                 width: yesLabel.implicitWidth + 32
                                 height: 30
-                                radius: 8
-                                color: Services.Launcher.confirmChoice === 0 ? Services.Colors.accentSurface : "transparent"
+                                radius: 15  // Nebula: button pill = h/2
+                                color: Services.Launcher.confirmChoice === 0 ? Services.Colors.error : "transparent"
                                 border.width: Services.Launcher.confirmChoice === 0 ? 0 : 1
-                                border.color: Services.Colors.accent
+                                border.color: Services.Colors.error
 
                                 Text {
                                     font.family: Services.Fonts.family
@@ -1709,8 +1855,8 @@ Variants {
                                     text: "Yes"
                                     font.pixelSize: 13
                                     font.bold: Services.Launcher.confirmChoice === 0
-                                    color: Services.Colors.text
-                                    opacity: Services.Launcher.confirmChoice === 0 ? 1 : 0.75
+                                    color: Services.Launcher.confirmChoice === 0
+                                        ? Services.Colors.errorText : Services.Colors.error
                                 }
 
                                 MouseArea {
@@ -1726,10 +1872,10 @@ Variants {
                             Rectangle {   // No
                                 width: noLabel.implicitWidth + 32
                                 height: 30
-                                radius: 8
+                                radius: 15  // Nebula: button pill = h/2
                                 color: Services.Launcher.confirmChoice === 1 ? Services.Colors.accentSurface : "transparent"
                                 border.width: Services.Launcher.confirmChoice === 1 ? 0 : 1
-                                border.color: Services.Colors.accent
+                                border.color: Services.Colors.outlineVariant
 
                                 Text {
                                     font.family: Services.Fonts.family
@@ -1738,8 +1884,9 @@ Variants {
                                     text: "No"
                                     font.pixelSize: 13
                                     font.bold: Services.Launcher.confirmChoice === 1
-                                    color: Services.Colors.text
-                                    opacity: Services.Launcher.confirmChoice === 1 ? 1 : 0.75
+                                    color: Services.Launcher.confirmChoice === 1
+                                        ? Services.Colors.primaryText : Services.Colors.text
+                                    opacity: Services.Launcher.confirmChoice === 1 ? 1 : 0.85
                                 }
 
                                 MouseArea {
@@ -1833,24 +1980,26 @@ Variants {
 
                 Rectangle {
                     id: mediaCard
-                    width: 480
-                    height: 200
+                    width: 500
+                    height: 212
                     anchors.centerIn: parent
-                    color: Services.Colors.surface
-                    radius: 16
-                    // same elevated-card language as the popup it replaces:
-                    // tonal surface + hairline outline, one system with the
-                    // tray/CC popups
+                    // M3 Expressive: tonal container (surfaceContainerHigh),
+                    // extra-large 28dp corners, hairline outlineVariant —
+                    // no hard low border
+                    color: Services.Colors.surfaceContainerHigh
+                    radius: 28
                     border.width: 1
-                    border.color: Services.Colors.low
+                    border.color: Qt.rgba(Services.Colors.outlineVariant.r,
+                                          Services.Colors.outlineVariant.g,
+                                          Services.Colors.outlineVariant.b, 0.35)
 
                     Column {
                         anchors.left: parent.left
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
-                        anchors.leftMargin: 16
-                        anchors.rightMargin: 16
-                        spacing: 16
+                        anchors.leftMargin: 18
+                        anchors.rightMargin: 18
+                        spacing: 10
 
                         // header — art thumb, title/artist, app icon
                         Row {
@@ -1860,10 +2009,10 @@ Variants {
 
                             Rectangle {
                                 id: artFrame
-                                width: 72
-                                height: 72
-                                radius: 12
-                                color: Services.Colors.surfaceAlt
+                                width: 76
+                                height: 76
+                                radius: 20
+                                color: Services.Colors.surfaceContainerHighest
                                 clip: true
                                 anchors.verticalCenter: parent.verticalCenter
 
@@ -1874,23 +2023,28 @@ Variants {
                                     fillMode: Image.PreserveAspectCrop
                                     smooth: true
                                     asynchronous: true
-                            cache: true
+                                    cache: true
                                 }
 
-                                Text {
-                                    font.family: Services.Fonts.family
+                                Widgets.MaterialIconSymbol {
                                     anchors.centerIn: parent
                                     visible: Services.Media.artUrl === ""
-                                    text: "\uf385"
-                                    font.pixelSize: 24
-                                    color: Services.Colors.textMuted
+                                    content: "music_note"
+                                    iconSize: 32
+                                    customColor: Services.Colors.textMuted
+                                }
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: Services.Media.togglePlay()
                                 }
                             }
 
                             Column {
                                 anchors.verticalCenter: parent.verticalCenter
-                                width: parent.width - 84
-                                spacing: 5
+                                width: parent.width - 88
+                                spacing: 4
 
                                 Row {
                                     width: parent.width
@@ -1903,38 +2057,41 @@ Variants {
                                         verticalAlignment: Text.AlignVCenter
                                         text: Services.Media.title
                                         color: Services.Colors.text
-                                        font.pixelSize: 15
+                                        font.pixelSize: 16
                                         font.bold: true
                                     }
 
-                                    // real themed icon when the theme has
-                                    // one (cliamp ships one; resolves from
-                                    // local disk the frame the player
-                                    // registers), nerd glyph otherwise
-                                    Item {
+                                    // source chip — tonal circle carrying the
+                                    // real themed icon when the theme has one
+                                    // (resolves the frame the player registers),
+                                    // a Material glyph otherwise
+                                    Rectangle {
                                         id: appGlyph
-                                        width: 16
-                                        height: 16
+                                        width: 26
+                                        height: 26
+                                        radius: 13
+                                        color: Services.Colors.surfaceContainerHighest
                                         anchors.verticalCenter: parent.verticalCenter
 
                                         Image {
                                             id: appIconImg
-                                            anchors.fill: parent
+                                            anchors.centerIn: parent
+                                            width: 17
+                                            height: 17
                                             source: Services.Media.appIconSource
                                             visible: source.toString() !== ""
                                             fillMode: Image.PreserveAspectFit
                                             smooth: true
                                             asynchronous: true
-                            cache: true
+                                            cache: true
                                         }
 
-                                        Text {
+                                        Widgets.MaterialIconSymbol {
                                             anchors.centerIn: parent
                                             visible: !appIconImg.visible
-                                            font.family: Services.Fonts.family
-                                            text: Services.Media.appIcon
-                                            color: Services.Colors.accent
-                                            font.pixelSize: 14
+                                            content: Services.Media.appIconName
+                                            iconSize: 15
+                                            customColor: Services.Colors.accent
                                         }
                                     }
                                 }
@@ -1985,43 +2142,37 @@ Variants {
                                 height: parent.height
                                 width: parent.width - progressElapsed.width - progressTotal.width - (progressRow.spacing * 2)
 
-                                Rectangle {
-                                    id: railTrack
-                                    anchors.left: parent.left
-                                    anchors.right: parent.right
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    height: 5
-                                    radius: 2.5
-                                    color: Qt.rgba(Services.Colors.text.r, Services.Colors.text.g,
-                                                   Services.Colors.text.b, 0.15)
-                                }
-
-                                Rectangle {
-                                    anchors.left: railTrack.left
-                                    anchors.verticalCenter: railTrack.verticalCenter
-                                    width: railTrack.width * progressRow.frac
-                                    height: 5
-                                    radius: 2.5
-                                    color: Services.Colors.accent
-                                    visible: Services.Media.length > 0
-                                }
-
-                                // thumb rides the fill end, clamped inside
-                                // the track so it never pokes past either edge
-                                Rectangle {
-                                    width: 9
-                                    height: 9
-                                    radius: 4.5
-                                    color: Services.Colors.text
-                                    visible: Services.Media.length > 0
-                                    x: (railTrack.width - width) * progressRow.frac
-                                    anchors.verticalCenter: railTrack.verticalCenter
+                                // M3 Expressive wavy progress (widgets kit):
+                                // the active segment ripples while playing
+                                // and settles flat when paused (amp ramp in
+                                // the component); no-length streams (live
+                                // radio) fall back to its indeterminate
+                                // sweep instead of a dead flat rail.
+                                // motionOn=false drops both to a flat seek
+                                // bar (amp 0, determinate at frac).
+                                Widgets.M3WavyProgressBar {
+                                    anchors.fill: parent
+                                    progress: progressRow.frac
+                                    indeterminate: (Services.Media.length <= 0
+                                        || Services.Media.liveLike)
+                                        && Services.Motion.motionOn
+                                    waveAmplitude: (Services.Media.playing
+                                        && Services.Motion.motionOn) ? 3 : 0
+                                    wavelength: 28
+                                    activeThickness: 4
+                                    trackThickness: 4
+                                    activeColor: Services.Colors.accent
+                                    trackColor: Qt.rgba(Services.Colors.text.r, Services.Colors.text.g,
+                                                        Services.Colors.text.b, 0.15)
                                 }
 
                                 MouseArea {
                                     anchors.fill: parent
                                     hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
+                                    cursorShape: (Services.Media.length > 0
+                                        && Services.Media.hasPlayer
+                                        && Services.Media.activePlayer.canSeek)
+                                        ? Qt.PointingHandCursor : Qt.ArrowCursor
 
                                     function fracAt(mx) {
                                         return Math.max(0, Math.min(1, mx / width))
@@ -2043,15 +2194,51 @@ Variants {
                                 font.family: Services.Fonts.family
                                 font.pixelSize: 11
                                 color: Services.Colors.textMuted
-                                text: Services.Media.length > 0
+                                text: (Services.Media.length > 0 && !Services.Media.liveLike)
                                     ? Services.Media.formatTime(Services.Media.length) : "LIVE"
                             }
                         }
 
-                        // transport — hover glides on the tonal circles
+                        // transport — shuffle · prev · pill play · next ·
+                        // repeat; hover glides on the tonal circles, the
+                        // mode buttons only exist when the player speaks
+                        // MPRIS shuffle/loop (Row skips invisible items)
                         Row {
                             anchors.horizontalCenter: parent.horizontalCenter
-                            spacing: 28
+                            spacing: 20
+
+                            Rectangle {
+                                visible: Services.Media.shuffleSupported
+                                width: 36
+                                height: 36
+                                radius: 18
+                                anchors.verticalCenter: parent.verticalCenter
+                                color: Qt.rgba(Services.Colors.text.r, Services.Colors.text.g,
+                                               Services.Colors.text.b, shuffleMa.containsMouse ? 0.16 : 0.08)
+                                scale: shuffleMa.pressed ? 0.9 : 1
+                                Behavior on scale {
+                                    SpringAnimation {
+                                        spring: Services.Motion.popSpring
+                                        damping: Services.Motion.popDamping
+                                    }
+                                }
+
+                                Widgets.MaterialIconSymbol {
+                                    anchors.centerIn: parent
+                                    content: "shuffle"
+                                    iconSize: 17
+                                    customColor: Services.Media.hasShuffle
+                                        ? Services.Colors.accent : Services.Colors.textMuted
+                                }
+
+                                MouseArea {
+                                    id: shuffleMa
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: Services.Media.toggleShuffle()
+                                }
+                            }
 
                             Rectangle {
                                 id: prevBtn
@@ -2069,14 +2256,11 @@ Variants {
                                     }
                                 }
 
-                                Text {
-                                    font.family: Services.Fonts.family
+                                Widgets.MaterialIconSymbol {
                                     anchors.centerIn: parent
-                                    // nf-fa-backward U+F04A — plain back arrow,
-                                    // replaces the old wrong codepoint
-                                    text: "\uf04a"
-                                    font.pixelSize: 17
-                                    color: Services.Colors.text
+                                    content: "skip_previous"
+                                    iconSize: 20
+                                    customColor: Services.Colors.text
                                 }
 
                                 MouseArea {
@@ -2090,12 +2274,13 @@ Variants {
 
                             Rectangle {
                                 id: playBtn
-                                width: 48
+                                // M3E media transport: wide pill play button
+                                width: 76
                                 height: 48
                                 radius: 24
                                 anchors.verticalCenter: parent.verticalCenter
                                 color: Services.Colors.accent
-                                scale: playMa.pressed ? 0.9 : 1
+                                scale: playMa.pressed ? 0.92 : 1
                                 Behavior on scale {
                                     SpringAnimation {
                                         spring: Services.Motion.popSpring
@@ -2103,13 +2288,12 @@ Variants {
                                     }
                                 }
 
-                                Text {
-                                    font.family: Services.Fonts.family
+                                Widgets.MaterialIconSymbol {
                                     anchors.centerIn: parent
-                                    // nf-fa-pause F04C / nf-fa-play F04B
-                                    text: Services.Media.playing ? "\uf04c" : "\uf04b"
-                                    font.pixelSize: 20
-                                    color: Services.Colors.background
+                                    content: Services.Media.playing ? "pause" : "play_arrow"
+                                    iconSize: 28
+                                    fill: 1
+                                    customColor: Services.Colors.primaryText
                                 }
 
                                 MouseArea {
@@ -2136,13 +2320,11 @@ Variants {
                                     }
                                 }
 
-                                Text {
-                                    font.family: Services.Fonts.family
+                                Widgets.MaterialIconSymbol {
                                     anchors.centerIn: parent
-                                    // nf-fa-forward U+F04E — plain forward arrow
-                                    text: "\uf04e"
-                                    font.pixelSize: 17
-                                    color: Services.Colors.text
+                                    content: "skip_next"
+                                    iconSize: 20
+                                    customColor: Services.Colors.text
                                 }
 
                                 MouseArea {
@@ -2151,6 +2333,39 @@ Variants {
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: Services.Media.next()
+                                }
+                            }
+
+                            Rectangle {
+                                visible: Services.Media.loopSupported
+                                width: 36
+                                height: 36
+                                radius: 18
+                                anchors.verticalCenter: parent.verticalCenter
+                                color: Qt.rgba(Services.Colors.text.r, Services.Colors.text.g,
+                                               Services.Colors.text.b, loopMa.containsMouse ? 0.16 : 0.08)
+                                scale: loopMa.pressed ? 0.9 : 1
+                                Behavior on scale {
+                                    SpringAnimation {
+                                        spring: Services.Motion.popSpring
+                                        damping: Services.Motion.popDamping
+                                    }
+                                }
+
+                                Widgets.MaterialIconSymbol {
+                                    anchors.centerIn: parent
+                                    content: Services.Media.loopState === 1 ? "repeat_one" : "repeat"
+                                    iconSize: 17
+                                    customColor: Services.Media.loopState !== 0
+                                        ? Services.Colors.accent : Services.Colors.textMuted
+                                }
+
+                                MouseArea {
+                                    id: loopMa
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: Services.Media.cycleLoop()
                                 }
                             }
                         }
@@ -2270,12 +2485,13 @@ Variants {
                                 text: "\uf023"   // nf-fa-lock
                                 font.family: Services.Fonts.family
                                 font.pixelSize: 17
-                                color: polkitContent.bg
+                                color: Services.Polkit.errorFlash
+                                    ? Services.Colors.errorText : Services.Colors.primaryText
                             }
                         }
 
                         Column {
-                            width: parent.width - 52
+                            width: parent.width - 76
                             spacing: 2
 
                             Text {
@@ -2296,6 +2512,14 @@ Variants {
                                 text: polkitContent.flow ? polkitContent.flow.actionId : ""
                                 elide: Text.ElideRight
                             }
+                        }
+
+                        // brand signature, at the tail of the header so it
+                        // never competes with the auth icon
+                        Brand.Mark {
+                            anchors.verticalCenter: parent.verticalCenter
+                            markSize: 20
+                            glow: 0.25
                         }
                     }
 
@@ -2365,7 +2589,7 @@ Variants {
                         id: inputBox
                         width: parent.width
                         height: 38
-                        radius: 10
+                        radius: 16  // Nebula: field radius
                         color: Services.Colors.surface
                         border.width: polkitField.activeFocus ? 1 : 0
                         border.color: polkitContent.accent
@@ -2465,7 +2689,7 @@ Variants {
                                 font.family: Services.Fonts.family
                                 font.pixelSize: 12
                                 font.bold: true
-                                color: polkitContent.bg
+                                color: Services.Colors.primaryText
                                 text: "Authenticate"
                             }
 
@@ -2513,9 +2737,9 @@ Variants {
                 // slide on x
                 SequentialAnimation {
                     id: shake
-                    NumberAnimation { target: polkitCol; property: "shakeOffset"; to: -8; duration: 35; easing.type: Easing.OutQuad }
-                    NumberAnimation { target: polkitCol; property: "shakeOffset"; to: 8; duration: 50; easing.type: Easing.InOutQuad }
-                    NumberAnimation { target: polkitCol; property: "shakeOffset"; to: 0; duration: 55; easing.type: Easing.OutQuad }
+                    NumberAnimation { target: polkitCol; property: "shakeOffset"; to: -8; duration: Services.Motion.short1; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.standardDecelerate }
+                    NumberAnimation { target: polkitCol; property: "shakeOffset"; to: 8; duration: Services.Motion.short2; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.standardCurve }
+                    NumberAnimation { target: polkitCol; property: "shakeOffset"; to: 0; duration: Services.Motion.short1; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.standardDecelerate }
                 }
                 Connections {
                     target: Services.Polkit
@@ -2640,7 +2864,7 @@ Variants {
                                 id: recDot
                                 text: "●"
                                 font.pixelSize: 9
-                                color: "#ffffff"
+                                color: Services.Colors.errorText
                                 anchors.verticalCenter: parent.verticalCenter
                             }
                             Text {
@@ -2649,7 +2873,7 @@ Variants {
                                     ? "Starting…" : Services.ScreenRecording.elapsedDisplay
                                 font.pixelSize: 11
                                 font.bold: true
-                                color: "#ffffff"
+                                color: Services.Colors.errorText
                                 anchors.verticalCenter: parent.verticalCenter
                             }
                         }
@@ -2665,9 +2889,10 @@ Variants {
                 // heartbeat pulse while rolling
                 SequentialAnimation {
                     loops: Animation.Infinite
-                    running: Services.ScreenRecording.recording
-                    NumberAnimation { target: recDot; property: "opacity"; to: 0.25; duration: 550; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.standardCurve }
-                    NumberAnimation { target: recDot; property: "opacity"; to: 1; duration: 550; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.standardDecelerate }
+                    running: Services.ScreenRecording.recording && Services.Motion.motionOn
+                    onStopped: recDot.opacity = 1
+                    NumberAnimation { target: recDot; property: "opacity"; to: 0.25; duration: Math.round(550 * Services.Motion.durationScale); easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.standardCurve }
+                    NumberAnimation { target: recDot; property: "opacity"; to: 1; duration: Math.round(550 * Services.Motion.durationScale); easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.standardDecelerate }
                 }
             }
 
@@ -2704,11 +2929,10 @@ Variants {
                             anchors.centerIn: parent
                             spacing: 5
 
-                            Text {
-                                font.family: Services.Fonts.family
-                                text: "󰚰"
-                                font.pixelSize: 12
-                                color: Services.Colors.accent
+                            Widgets.MaterialIconSymbol {
+                                content: "system_update"
+                                iconSize: 15
+                                customColor: Services.Colors.accent
                                 anchors.verticalCenter: parent.verticalCenter
                             }
                             Text {
@@ -2846,10 +3070,10 @@ Variants {
                 width: 96
                 height: pill.trayItems.length > 0
                     ? trayColumn.implicitHeight + 16 : 44
-                radius: 18
+                radius: 20  // Nebula: card = extraLarge
                 color: Services.Colors.surface
                 border.width: 1
-                border.color: Services.Colors.low
+                border.color: Qt.rgba(Services.Colors.outlineVariant.r, Services.Colors.outlineVariant.g, Services.Colors.outlineVariant.b, 0.35)
 
                 // Empty state — this machine has no tray applet at all, so
                 // this is currently what anyone hovering the chevron gets.
@@ -3129,21 +3353,31 @@ Variants {
             // pill.width had already settled to its final controlcenter
             // value (760) at the moment this binding was read, but pill.x
             // is the actual live position regardless of what's mid-animation.
-            anchor.rect.x: pill.x - 260 - 12
+            anchor.rect.x: pill.x - 260 - 12 - 24
             // pill.y (top of the pill), not pill.height + 4 (below the whole
             // pill). Every other popup wants "below the pill" since the pill
             // is short for their triggers (osd/rest height). Control center
             // is different: the pill itself IS the 440px-tall panel now, so
             // "below it" meant "below the entire panel", landing at the
             // bottom instead of running alongside it.
-            anchor.rect.y: pill.y
-            implicitWidth: 260
+            anchor.rect.y: pill.y - 24
+            // Nebula port: +48 for the drop-shadow margin (see the
+            // settings popup); mask keeps the band click-through and
+            // tracks the LIVE sizer rect, so the closed 0×0 state
+            // contributes no input at all.
+            implicitWidth: 260 + 48
             // matches ControlCenterAdvanced's own 380px card, NOT the
             // pill's 440 — the window follows the CONTENT (advSizer is
             // centerIn + content-sized), so matching the pill would just
             // add transparent bands that eat desktop clicks beside it
-            implicitHeight: 380
+            implicitHeight: 380 + 48
             color: "transparent"
+            mask: Region {
+                x: (controlCenterAdvancedPopup.implicitWidth - advSizer.width) / 2
+                y: (controlCenterAdvancedPopup.implicitHeight - advSizer.height) / 2
+                width: advSizer.width
+                height: advSizer.height
+            }
 
             property bool windowVisible: false
             visible: windowVisible
@@ -3179,6 +3413,19 @@ Variants {
                 id: advSizer
                 anchors.centerIn: parent
                 clip: true
+
+                // Nebula port: same CenterPanel drop shadow as the
+                // settings card (offset y 10 · alpha 0.35)
+                layer.enabled: true
+                layer.smooth: true
+                layer.effect: MultiEffect {
+                    shadowEnabled: true
+                    shadowColor: Qt.rgba(Services.Colors.shadow.r, Services.Colors.shadow.g, Services.Colors.shadow.b, 0.35)
+                    shadowBlur: 0.55
+                    shadowVerticalOffset: 10
+                    shadowScale: 1.0
+                    autoPaddingEnabled: true
+                }
 
                 // "open" isn't one fixed size anymore — audio/network/bluetooth
                 // now share this window (see ControlCenterAdvanced.qml), and
@@ -3332,45 +3579,49 @@ Variants {
         // Settings app — its own centered card window instead of a pill
         // morph: this is document-scale UI with a sidebar, and the launcher
         // deep-links into it (SettingsApp.page/focusId). toplevel only ever
-        // grows with the pill, so vertical centering anchors to
-        // the screen. Entrance is a SLIDE: the card drops in from just off
-        // the top edge and settles centred, and climbs back out on close
-        // (M3's "enter/exit the screen" pair) — it no longer grows from a
-        // point in the middle of the screen.
+        // grows with the pill, so vertical centering anchors to the screen.
+        // Entrance is the modern spring scale-in — the card pops from 90%
+        // with the shell's pop spring and settles centred, riding up a few
+        // pixels as it lands (the M3 "expressive" enter for large surfaces).
+        // Exit reverses, just as fast — the window itself never travels,
+        // only the content does.
         PopupWindow {
             id: settingsPopup
             anchor.window: toplevel
-            anchor.rect.x: (toplevel.width - settingsSizer.width) / 2
-            // Slide state: 0 = parked just above the top edge (fully
-            // off-screen, so nothing pops into existence), 1 = the centred
-            // resting place. The SURFACE itself moves — this popup is sized
-            // to the card exactly, so an offset applied to the content
-            // inside it would only clip the card against its own edge (the
-            // note trayPopup carries). Live anchor moves are already proven
-            // here: the corner-grip resize re-centers through these same
-            // two properties.
-            readonly property real restY: ((toplevel.screen ? toplevel.screen.height : 900)
-                                           - settingsSizer.height) / 2
-            readonly property real topY: -settingsSizer.height
-            property real slide: 0   // 0 parked off-screen · 1 resting centred
-            anchor.rect.y: topY + (restY - topY) * slide
-
-            // M3 "enter/exit the screen": emphasized decelerate the whole way
-            // in, emphasized accelerate back out. One shared animation driven
-            // imperatively (to/duration/easing picked at each flip in the
-            // Connections below) — start-up timing checks showed a
-            // `Behavior on slide` picking its duration token up around the
-            // same `open` flip it was animating, which ran the entrance at
-            // the exit's 200ms once.
-            NumberAnimation {
-                id: slideAnim
-                target: settingsPopup
-                property: "slide"
-                easing.type: Easing.BezierSpline
-            }
-            implicitWidth: Services.SettingsApp.winW
-            implicitHeight: Services.SettingsApp.winH
+            // Nebula port: 24px margin around the card so the drop shadow
+            // has room to render (window = card + 48). The mask keeps the
+            // margin click-through — same zero-size/Region trick the bar's
+            // full-surface catcher uses — so the extra band never eats
+            // desktop clicks or blocks the focus-grab click-away.
+            anchor.rect.x: (toplevel.width - settingsSizer.width) / 2 - 24
+            // Centred on the screen — computed once from the content
+            // size, the same two properties the corner-grip resize uses
+            // to re-centre a live drag.
+            anchor.rect.y: ((toplevel.screen ? toplevel.screen.height : 900) - settingsSizer.height) / 2 - 24
+            implicitWidth: Services.SettingsApp.winW + 48
+            implicitHeight: Services.SettingsApp.winH + 48
             color: "transparent"
+            // input = the LIVE sizer rect only (tracks the corner-resize
+            // spring); zero while the card is at rest mid-entrance scale
+            mask: Region {
+                x: (settingsPopup.implicitWidth - settingsSizer.width) / 2
+                y: (settingsPopup.implicitHeight - settingsSizer.height) / 2
+                width: settingsSizer.width
+                height: settingsSizer.height
+            }
+
+            // 0 = closed · 1 = resting open. One shared spring, retargeted
+            // on each flip (Qt springs carry velocity across retargets),
+            // so a flip mid-entrance exits as smoothly as a flip from the
+            // resting state — the old slide needed both to/from durations
+            // picked per flip, the spring needs neither.
+            property real vis: 0
+            Behavior on vis {
+                SpringAnimation {
+                    spring: Services.Motion.popSpring
+                    damping: Services.Motion.popDamping
+                }
+            }
 
             property bool windowVisible: false
             visible: windowVisible
@@ -3378,30 +3629,22 @@ Variants {
             Connections {
                 target: Services.SettingsApp
                 function onOpenChanged() {
-                    slideAnim.stop()
                     if (toplevel.ownsOverlay(Services.SettingsApp)) {
-                        // every knob set BEFORE start() — the running
-                        // animation must never read a half-updated token
-                        slideAnim.duration = Services.Motion.emphasizedEnter
-                        slideAnim.easing.bezierCurve = Services.Motion.emphasizedDecelerate
-                        slideAnim.to = 1
                         settingsClose.stop()
                         settingsPopup.windowVisible = true
+                        settingsPopup.vis = 1
                     } else {
-                        slideAnim.duration = Services.Motion.emphasizedExit
-                        slideAnim.easing.bezierCurve = Services.Motion.emphasizedAccelerate
-                        slideAnim.to = 0
+                        settingsPopup.vis = 0
                         settingsClose.restart()
                     }
-                    slideAnim.start()
                 }
             }
 
             Timer {
                 id: settingsClose
-                // hold the surface open for the whole exit slide — any
-                // shorter and the card is cut off mid-climb
-                interval: Services.Motion.emphasizedExit + 60
+                // hold the surface for the whole exit pop — any shorter and
+                // the card is cut off before it has finished sinking away
+                interval: Services.Motion.emphasizedExit + 120
                 onTriggered: {
                     if (!Services.SettingsApp.open)
                         settingsPopup.windowVisible = false
@@ -3426,14 +3669,39 @@ Variants {
                 anchors.centerIn: parent
                 clip: true
 
+                // Nebula port: CenterPanel drop shadow (Nebula: radius 28 ·
+                // blur 36 · offset y 10 · rgba(0,0,0,0.35)). Layer renders
+                // the card once — shadow mask follows the panel's rounded
+                // corners (transparent sizer corners), and the entrance
+                // scale/opacity ride the layer output, so the shadow
+                // scales in with the card.
+                layer.enabled: true
+                layer.smooth: true
+                layer.effect: MultiEffect {
+                    shadowEnabled: true
+                    shadowColor: Qt.rgba(Services.Colors.shadow.r, Services.Colors.shadow.g, Services.Colors.shadow.b, 0.35)
+                    shadowBlur: 0.55
+                    shadowVerticalOffset: 10
+                    shadowScale: 1.0
+                    autoPaddingEnabled: true
+                }
+
                 // macOS-style resizable window — the popup surface takes
                 // the size live, the sizer (and with it the content)
                 // springs to it, so a corner-grip drag re-centers smoothly.
-                // Deliberately NOT gated on `open` any more: collapsing to 0
-                // here WAS the old pop-in, and the slide above is the whole
-                // entrance (and exit) now. The springs stay for the grip.
                 width:  Services.SettingsApp.winW
                 height: Services.SettingsApp.winH
+
+                // the spring scale-in, front and center: content scales up
+                // from 90% with the pop spring and fades in, riding up as
+                // it lands — the same pop every surface in this shell
+                // plays when it appears. Entrance and exit are one gesture
+                // (a single spring), just reversed: nothing slides in
+                // from off-screen any more.
+                scale: 0.90 + 0.10 * settingsPopup.vis
+                opacity: settingsPopup.vis
+                y: (1 - settingsPopup.vis) * 16
+                transformOrigin: Item.Center
 
                 Behavior on width { SpringAnimation { spring: Services.Motion.spatialSpring; damping: Services.Motion.spatialDamping } }
                 Behavior on height { SpringAnimation { spring: Services.Motion.spatialSpring; damping: Services.Motion.spatialDamping } }

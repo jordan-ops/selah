@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Effects
 import Quickshell
 import Quickshell.Wayland
-import Quickshell.Services.Pam
 import Quickshell.Io
 import "./lock" as Lock
 import "./services" as Services
@@ -12,21 +11,25 @@ import "./services" as Services
 // Uses the real ext-session-lock protocol: WlSessionLock creates one
 // WlSessionLockSurface per screen and the compositor itself guarantees
 // nothing renders above it and input goes nowhere else — a genuine lock,
-// not a fullscreen overlay. Auth runs through PAM service "qs-lock"
-// (/etc/pam.d/qs-lock, one-time setup: ~/.local/bin/qs-lock-pam).
+// not a fullscreen overlay. Auth moved out to LockAuth.qml: fingerprint
+// first (assets/pam.d/fprint — 3 scans), password fallback
+// (assets/pam.d/passwd). Both are shell-local, so nothing under
+// /etc/pam.d is involved and the configs version with the dotfiles;
+// `qs-lock-pam` verifies/repairs them by hand.
 //
-// Adapted from omarchy's shell/plugins/lock (Service.qml), trimmed to
-// password-only v1: fingerprint / idle-blank deferred.
+// Adapted from omarchy's shell/plugins/lock (Service.qml).
 //
 // The layout is NOT in here: lock/ holds five styles (Classic, Card,
 // Minimal, Magazine, Clock), lock.style in settings.json picks one and the
-// Loader below draws it. This file owns the session lock, PAM and the
-// auth state every style reads — see lock/Classic.qml for the shape of
+// Loader below draws it. This file owns the session lock and the auth
+// state every style reads — see lock/Classic.qml for the shape of
 // the contract: property lock + function focusField().
 //
-// FAILSAFE: never engages the lock unless /etc/pam.d/qs-lock is known to
-// exist — locking into a state that can't authenticate would strand the
-// session (TTY recovery only). Missing file → hyprctl notify instead.
+// FAILSAFE: never engages the lock unless assets/pam.d/passwd is known
+// to exist — locking into a state that can't authenticate would strand
+// the session (TTY recovery only). Missing file → hyprctl notify
+// instead. The gate itself is LockAuth.passwordConfigured, driven by
+// the FileView in that file.
 //
 // ⚠ quickshell hot-reloads QML on save: editing files while locked
 // destroys the lock client mid-session. hyprland keeps the lock when the
@@ -42,12 +45,17 @@ Item {
     readonly property string userName: Quickshell.env("USER") || Quickshell.env("LOGNAME")
 
     property bool lockRequested: false
-    property bool passwordPamConfigured: false
-    property bool authenticatingPassword: false
-    property string enteredPassword: ""
-    property string pendingPassword: ""
-    property string failureMessage: ""
-    property int failedAttempts: 0
+
+    // ——————— auth state, read straight out of LockAuth ———————
+    // The styles (lock/*.qml) and the settings preview keep the exact
+    // contract they had when this state lived inline here, so nothing in
+    // lock/ changed how it reads — only where the values come from.
+    readonly property bool passwordPamConfigured: auth.passwordConfigured
+    readonly property bool authenticatingPassword: auth.passwordActive
+    readonly property bool fingerprintActive: auth.fingerprintActive
+    readonly property string authHint: auth.hint
+    readonly property string failureMessage: auth.statusText
+    readonly property int failedAttempts: auth.failedAttempts
 
     // ——————— idle chain (shell.json "idle": { lock, sleep }) ———————
     // Stage two of three: screensaver (services/Screensaver.qml) →
@@ -182,7 +190,7 @@ Item {
             return
         // Ordering + safety: never sleep an unlocked session. Lock not
         // engaged yet → engage it now (beginLock() refuses without
-        // /etc/pam.d/qs-lock and drags us down with it — an unlocked
+        // assets/pam.d/passwd and drags us down with it — an unlocked
         // machine must stay awake).
         if (!root.locked && !root.beginLock()) return
         sleepGrace.running = true
@@ -209,7 +217,22 @@ Item {
             if (code !== 0) {
                 root.sleepBackoffUntil = Date.now() + 120000
                 notifySuspendFailed.running = true
+                return
             }
+            // systemctl only comes back after resume, so this is the one
+            // place that knows for certain that the machine just slept and
+            // woke. Restarting the awake-idle baseline here is what makes
+            // the retry net below safe: lastActivityMs is left at its
+            // pre-sleep reading, the awake-idle age stays pinned past the
+            // timeout, and every 15 s tick would call trySleep() again —
+            // a suspend → immediate wake → suspend loop. That is not
+            // hypothetical: 497 of them ran on 2026-11-27 between 09:37
+            // and 23:52 (xHCI wakeup returns in ~3 s, so the resume
+            // detector never saw a gap long enough to fire), and the
+            // churn is what wedged hci0 into EBUSY on every scan.
+            root.lastActivityMs = awakeClock.elapsedMs()
+            root.rearmIdle()
+            if (!root.locked) root.beginLock()
         }
     }
 
@@ -221,34 +244,47 @@ Item {
 
     // Wake watchdog + sleep safety net — one 15 s tick while the sleep
     // stage is configured. Two jobs:
-    //  1. Resume detection: the wall clock jumps across a suspend, the
-    //     awakeClock does not — a jump well past the interval means we
-    //     just woke. Then reset the awake-idle baseline, re-arm all
-    //     three monitors (countdowns restart from wake instead of
-    //     firing on deadlines that expired while frozen) and lock if
-    //     the machine slept unlocked (lid closed mid-work: the
-    //     before-sleep lock, delivered late but at wake).
+    //  1. Resume detection: across a suspend the wall clock advances by
+    //     interval + slept while the monotonic awakeClock advances by
+    //     interval only — so the nap is measured directly rather than
+    //     inferred from the tick being late. Then reset the awake-idle
+    //     baseline, re-arm all three monitors (countdowns restart from
+    //     wake instead of firing on deadlines that expired while frozen)
+    //     and lock if the machine slept unlocked (lid closed mid-work:
+    //     the before-sleep lock, delivered late but at wake).
     //  2. Retry net: a monitor can sit isIdle=true across a suspend
     //     with no new event for trySleep() to react to.
     property double lastWallAt: 0
+    property double lastAwakeAt: 0
     Timer {
         interval: 15000
         repeat: true
         running: root.idleSleepSeconds > 0
         onTriggered: {
             const wall = Date.now()
-            // >20 s between 15 s ticks = ≥5 s of suspend (the wall clock
-            // walked while the monotonic Qt timer didn't; NTP is not
-            // running on this box, so nothing else moves the wall this
-            // far) — even a short nap must restart every countdown, or
-            // the stale isIdle sails into trySleep() at the first tick
-            // after wake (hypridle #73 with a short nap).
-            if (root.lastWallAt !== 0 && wall - root.lastWallAt > interval + 5000) {
-                root.lastActivityMs = awakeClock.elapsedMs()
+            const awake = awakeClock.elapsedMs()
+            // Sleep is the gap ONE clock covered and the other did not.
+            // Across a tick the monotonic clock advanced by exactly the
+            // interval (Qt timers are monotonic and freeze while
+            // suspended) while the wall clock advanced by interval +
+            // slept, so the difference is the nap itself. A busy event
+            // loop delays both clocks by the same amount and reads 0
+            // here, which is what the old "wall gap > interval + 5 s"
+            // test could not tell apart from a normal tick.
+            //
+            // The old threshold needed 5 s of sleep before it fired, and
+            // a ~3 s nap slid under it every single time: lastActivityMs
+            // was never reset, trySleep() kept seeing a pre-sleep
+            // awake-idle age, and the watchdog re-suspended on every
+            // tick. Measure the nap instead of guessing at it.
+            if (root.lastWallAt !== 0
+                && (wall - root.lastWallAt) - (awake - root.lastAwakeAt) > 2000) {
+                root.lastActivityMs = awake
                 root.rearmIdle()
                 if (!root.locked) root.beginLock()
             }
             root.lastWallAt = wall
+            root.lastAwakeAt = awake
             root.trySleep()
         }
     }
@@ -306,19 +342,14 @@ Item {
     }
 
     function resetAuthenticationState() {
-        enteredPassword = ""
-        pendingPassword = ""
-        failureMessage = ""
-        failedAttempts = 0
-        authenticatingPassword = false
-        if (passwordPam.active) passwordPam.abort()
+        auth.reset()
     }
 
     function beginLock() {
-        // FAILSAFE gate (see the FileView below): never engage the lock
-        // without /etc/pam.d/qs-lock — a locked session that can't
+        // FAILSAFE gate (see LockAuth's FileView): never engage the lock
+        // without assets/pam.d/passwd — a locked session that can't
         // authenticate is TTY-recovery-only.
-        if (!passwordPamConfigured) {
+        if (!auth.passwordConfigured) {
             logEvent("lock-denied: missing-pam")
             notifyMissingPam.running = true
             return false
@@ -329,17 +360,22 @@ Item {
         logEvent("lock-requested")
         // belt-and-suspenders: the gate above ran a few statements ago,
         // and the FileView watch flips passwordPamConfigured the moment
-        // qs-lock-pam's file appears/disappears — re-check immediately
+        // assets/pam.d/passwd appears/disappears — re-check immediately
         // before touching the compositor lock, so the Oct 20 crash-loop
         // class (show surfaces without an active/valid lock) can't come
         // back through a stale true here.
-        if (!passwordPamConfigured) {
+        if (!auth.passwordConfigured) {
             lockRequested = false
             logEvent("lock-denied: missing-pam (recheck)")
             notifyMissingPam.running = true
             return false
         }
         sessionLock.locked = true
+        // Armed only now, past both gate checks: arm() re-probes for the
+        // fingerprint reader and starts that stack if there is one. It
+        // comes AFTER sessionLock.locked = true so a failed recheck can
+        // never leave an auth attempt running on an unlocked session.
+        auth.arm()
         // The lock replaces the screensaver in the idle chain: kill the
         // pipes.sh runners so they don't keep burning CPU behind the
         // lock surface — their input loop can never see the keystrokes
@@ -357,36 +393,20 @@ Item {
         logEvent("unlocked")
     }
 
+    // Thin on purpose: the guards that matter (already authenticating,
+    // empty password, no live session) and the abort of a running
+    // fingerprint attempt live in LockAuth.submit(). Typing takes over
+    // from the reader there, so the field never has to know about it.
     function submitPassword(value) {
-        var password = String(value || "")
-        if (!lockRequested || authenticatingPassword || password.length === 0) return
-
-        pendingPassword = password
-        failureMessage = ""
-        authenticatingPassword = true
-
-        if (!passwordPam.start()) {
-            handlePasswordFailure()
-            return
-        }
-
-        Qt.callLater(respondToPasswordPrompt)
-    }
-
-    function respondToPasswordPrompt() {
-        if (!authenticatingPassword || !passwordPam.active || !passwordPam.responseRequired) return
-        passwordPam.respond(pendingPassword)
-    }
-
-    function handlePasswordFailure() {
         if (!lockRequested) return
+        auth.submit(value)
+    }
 
-        authenticatingPassword = false
-        enteredPassword = ""
-        pendingPassword = ""
-        failedAttempts += 1
-        failureMessage = "Authentication failed (" + failedAttempts + ")"
-        Qt.callLater(root.focusPassword)
+    // Escape in the field: drop the transient "Authentication failed"
+    // line. LockAuth decides what may be dismissed — the lockout notice
+    // deliberately survives it.
+    function clearFailure() {
+        auth.clearFailure()
     }
 
     WlSessionLock {
@@ -434,36 +454,18 @@ Item {
         }
     }
 
-    PamContext {
-        id: passwordPam
-        config: "qs-lock"
-        user: root.userName
-
-        onResponseRequiredChanged: root.respondToPasswordPrompt()
-        onPamMessage: root.respondToPasswordPrompt()
-
-        onCompleted: function(result) {
-            root.authenticatingPassword = false
-            root.pendingPassword = ""
-            if (!root.lockRequested) return
-            if (result === PamResult.Success) root.finishUnlock()
-            else root.handlePasswordFailure()
-        }
-
-        onError: function(error) {
-            root.logEvent("pam-error: " + error)
-            root.handlePasswordFailure()
-        }
-    }
-
-    // the failsafe gate — beginLock() refuses to engage without this
-    FileView {
-        path: "/etc/pam.d/qs-lock"
-        watchChanges: true
-        printErrors: false
-        onLoaded: root.passwordPamConfigured = true
-        onLoadFailed: root.passwordPamConfigured = false
-        onFileChanged: reload()
+    // ——————— auth ———————
+    // Owns both PAM stacks (fingerprint first, password fallback), the
+    // failsafe FileView gate on assets/pam.d/passwd, and every piece of
+    // auth state that the bindings at the top of this file expose to the
+    // styles. Deliberately a child of this file rather than a singleton:
+    // the gate has to exist the instant LockScreen is constructed,
+    // because the stranded-lock recovery below can reach beginLock()
+    // before anything would ever have touched a lazily-created service.
+    LockAuth {
+        id: auth
+        onUnlocked: root.finishUnlock()
+        onRefocus: Qt.callLater(root.focusPassword)
     }
 
     // hyprland keeps the session lock after the locking client dies
@@ -516,7 +518,7 @@ Item {
     Process {
         id: notifyMissingPam
         command: ["hyprctl", "notify", "3", "6000", "rgba(ff5555ee)",
-                  "Lock unavailable — run qs-lock-pam to set up authentication"]
+                  "Lock unavailable — assets/pam.d/passwd is missing (run qs-lock-pam to repair)"]
     }
 
     // Hyprland keybind entry point (Super+L)
@@ -541,6 +543,8 @@ Item {
                 requested: root.lockRequested,
                 secure: sessionLock.secure,
                 passwordPam: root.passwordPamConfigured,
+                fingerprintReady: auth.fingerprintReady,
+                fingerprintActive: auth.fingerprintActive,
                 authenticating: root.authenticatingPassword,
                 failedAttempts: root.failedAttempts,
                 sleepSeconds: root.idleSleepSeconds,

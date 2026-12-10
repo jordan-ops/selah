@@ -135,6 +135,24 @@ Singleton {
     readonly property int effects: short3             // 225
     readonly property int effectsSlow: short4         // 300
 
+    // ---------------- Nebula panel open/close (ported 2026-12) ----------------
+    // Nebula's M3Motion panel pair: open 600ms / close 380ms with an
+    // overshooting open curve and an accelerating close curve. The open
+    // lands on emphasizedEnter (400 spec × durationScale = 600ms at the
+    // default 1.5 — byte-identical to Nebula's absolute value); close runs
+    // 253 spec × scale ≈ 380ms at 1.5, then retimes with speedScale like
+    // every other token. Use for popups/sheets that scale in from a pill.
+    readonly property int panelOpen: emphasizedEnter
+    readonly property int panelClose: Math.round(253 * durationScale)
+    readonly property var panelOpenCurve:  [0.38, 1.21, 0.22, 1, 1, 1]
+    readonly property var panelCloseCurve: [0.3, 0.0, 0.8, 0.15, 1, 1]
+
+    // Nebula's effects curve (colour/fill/opacity family) — its 150/230/325
+    // durations already match effectsFast/effects/effectsSlow; this is the
+    // bezier those components pair them with, kept as a token so ported
+    // Nebula code can bind it instead of hardcoding.
+    readonly property var effectsCurve: [0.24, 0.36, 0.10, 1.10, 1, 1]
+
     // ---------------- exact M3 cubic-beziers, used via Easing.BezierSpline ----------------
     // usage in any animation:
     //   easing.type: Easing.BezierSpline

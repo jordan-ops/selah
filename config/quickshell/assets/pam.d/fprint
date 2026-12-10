@@ -1,0 +1,31 @@
+#%PAM-1.0
+
+# Fingerprint stack — its OWN PamContext in LockAuth.qml, separate from
+# `passwd`. pam_fprintd's man page, LIMITATIONS, is why they cannot be
+# one stack:
+#
+#   "The PAM stack is by design a serialised authentication, so it is
+#    not possible for pam_fprintd to allow authentication through
+#    passwords and fingerprints at the same time. It is up to the
+#    application using the PAM services to implement separate PAM
+#    processes and run separate authentication stacks separately. This
+#    is the way multiple authentication methods are made available to
+#    users of gdm for example."
+#
+# LockAuth.qml is that application: it runs this stack first, and falls
+# through to `passwd` when this one fails.
+#
+# max-tries=3  three scans before this stack FAILS and the user is
+#              expected to start typing. 3 is the module's own default
+#              (min 1, negative = never give up) — written out because
+#              this number IS the hand-off threshold, so it should be
+#              visible rather than inherited.
+# timeout=30   seconds before the stack fails anyway; module default.
+#              Negative = wait forever, which is NOT what a lock screen
+#              wants — it would sit here instead of offering the
+#              password prompt.
+#
+# One required rule: the docs note PAM errors out with an undocumented
+# failure if no rule is `required`.
+
+auth       required                    pam_fprintd.so      max-tries=3 timeout=30

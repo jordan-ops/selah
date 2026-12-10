@@ -131,7 +131,7 @@ hl.bind(mainMod .. " + Escape",                hl.dsp.exec_cmd("qs ipc call powe
 hl.bind(mainMod .. " + I",                     hl.dsp.exec_cmd("qs ipc call clockcard toggle"))
 hl.bind(mainMod .. " + CTRL + space",          hl.dsp.exec_cmd("qs ipc call wallpaper toggle"))   -- wallpaper picker (quickshell strip)
 hl.bind(mainMod .. " + CTRL + SHIFT + space",  hl.dsp.exec_cmd("qs ipc call theme toggle"))
-hl.bind(mainMod .. " + ALT + W",               hl.dsp.exec_cmd("qs ipc call aether toggle"))      -- aether palette carousel (extract from wallpaper)
+hl.bind(mainMod .. " + ALT + W", hl.dsp.exec_cmd("qs ipc call aether toggle"))      -- aether theme generator (in-shell picker)
 hl.bind(mainMod .. " + SHIFT + N",             hl.dsp.exec_cmd("qs ipc call nightlight toggle"))
 hl.bind(mainMod .. " + SHIFT + V",             hl.dsp.exec_cmd("qs ipc call clipboard toggle"))   -- clipboard history
 hl.bind(mainMod .. " + ALT + U",               hl.dsp.exec_cmd("qs ipc call updates toggle"))
@@ -141,6 +141,7 @@ hl.bind(mainMod .. " + T",                     hl.dsp.exec_cmd("qs ipc call tuck
 hl.bind(mainMod .. " + SHIFT + T",             hl.dsp.exec_cmd("qs ipc call tuck restoreLast"))     -- bring the stash back
 hl.bind(mainMod .. " + slash",                 hl.dsp.exec_cmd("qs ipc call cheatsheet toggle"))    -- keybind cheat sheet
 hl.bind(mainMod .. " + TAB",                   hl.dsp.exec_cmd("qs ipc call overview toggle"))      -- layout overview / floor-plan
+hl.bind(mainMod .. " + SHIFT + TAB",            hl.dsp.exec_cmd("qs ipc call carousel toggle"))     -- 3D carousel workspace switcher
 
 -- Full-screen screenshot to ~/Pictures/Screenshots + clipboard
 hl.bind("Print", hl.dsp.exec_cmd("bash ~/.local/bin/screenshot.sh"))
@@ -150,3 +151,7 @@ hl.bind("Print", hl.dsp.exec_cmd("bash ~/.local/bin/screenshot.sh"))
 hl.bind(mainMod .. " + L", hl.dsp.exec_cmd("qs ipc call lock lock"))
 hl.bind("SUPER + SHIFT + X", hl.dsp.exec_cmd("kitty"))
 hl.bind("SUPER + SHIFT + R", hl.dsp.exec_cmd("pkill qs && sleep 3s && qs & disown"))  -- premitive quickshell reload
+
+
+-- Aether GUI launcher — the standalone aether app (full editor window)
+hl.bind("SUPER + ALT + T", hl.dsp.exec_cmd("aether"))

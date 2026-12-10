@@ -48,6 +48,7 @@ Singleton {
     // or by the fallback below if grim never returns.
     function beginOpen() {
         if (open) return
+        if (Carousel.open) Carousel.close()   // one overlay at a time (G is the way back)
         Hyprland.refreshToplevels()
         const fm = Compositor.monitor
         const mon = fm ? fm.name

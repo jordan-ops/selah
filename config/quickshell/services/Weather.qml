@@ -45,6 +45,12 @@ Singleton {
         thunder: "⛈️", snow: "❄️", rain: "🌧️", fog: "🌫️",
         partly: "⛅", sun: "☀️", cloud: "☁️"
     })[kind] || "⛅"
+    // SVG twin from assets/ (the clock card's weather icon) — kind →
+    // file stem; fog has no dedicated asset, cloudy is the nearest.
+    readonly property string iconName: ({
+        thunder: "thunderstorms", snow: "flurries", rain: "heavy_rain",
+        fog: "cloudy", partly: "partly_cloudy", sun: "sunny", cloud: "cloudy"
+    })[kind] || "partly_cloudy"
     readonly property real tempNum: temp !== "" ? parseFloat(temp) : 0
 
     FileView {

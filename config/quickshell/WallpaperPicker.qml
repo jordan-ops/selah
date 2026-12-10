@@ -2,6 +2,7 @@ import Quickshell
 import Quickshell.Io
 import QtQuick
 import "./services" as Services
+import "./brand" as Brand
 
 Item {
     id: root
@@ -12,6 +13,16 @@ Item {
         anchors.fill: parent
         radius: 16
         color: Services.Colors.background
+
+        // brand mark, tucked into the corner so it doesn't push the
+        // wallpaper strip around
+        Brand.Mark {
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: 12
+            markSize: 22
+            glow: 0.3
+        }
 
         Column {
             anchors.fill: parent

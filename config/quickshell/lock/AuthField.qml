@@ -12,10 +12,11 @@ Rectangle {
     property var lock: null
     property bool interactive: true
     property real fieldWidth: 460
+    property real fieldRadius: 12
 
     width: fieldWidth
     height: 48
-    radius: 12
+    radius: fieldRadius
     color: Services.Colors.surface
     border.width: 1
     border.color: (lock && lock.failureMessage.length > 0) ? Services.Colors.critical
@@ -33,6 +34,13 @@ Rectangle {
     // what every style's focusField() funnels into
     function forceFocus() {
         if (interactive) input.forceActiveFocus()
+    }
+
+    // for styles with an external submit button (the stacked style's
+    // arrow pill) — same path as Enter in the field
+    function submitCurrent() {
+        if (lock && interactive) lock.submitPassword(input.text)
+        input.text = ""
     }
 
     TextInput {
@@ -57,7 +65,11 @@ Rectangle {
         }
         Keys.onEscapePressed: {
             text = ""
-            if (lock) lock.failureMessage = ""
+            // routed through the lock, not written straight to
+            // `lock.failureMessage`: that property is a read-only
+            // binding onto LockAuth now, and LockAuth decides what may
+            // be dismissed (the lockout notice survives Esc).
+            if (lock && lock.clearFailure) lock.clearFailure()
         }
     }
 

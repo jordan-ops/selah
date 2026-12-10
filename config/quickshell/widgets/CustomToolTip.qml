@@ -16,7 +16,9 @@ ToolTip{
     NumberAnimation on opacity{
         from: 0
         to: 1
-        duration: 200
+        duration: M3Motion.effects.fastDuration
+        easing.type: Easing.BezierSpline
+        easing.bezierCurve: M3Motion.effects.curve
         running: true
     }
     verticalPadding: 7

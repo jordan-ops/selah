@@ -125,7 +125,7 @@ Item {
                     text: modelData
                     font.pixelSize: 11
                     color: Services.Wallpapers.category === modelData
-                        ? Services.Colors.background : Services.Colors.textMuted
+                        ? Services.Colors.primaryText : Services.Colors.textMuted
                 }
 
                 MouseArea {
@@ -191,8 +191,6 @@ Item {
                     Column {
                         anchors.horizontalCenter: parent.horizontalCenter
                         anchors.verticalCenter: parent.verticalCenter
-                        // cards centre on the line above the label zone
-                        anchors.verticalCenterOffset: -root.labelZone / 2
                         spacing: 4
 
                         Rectangle {
@@ -205,7 +203,7 @@ Item {
                             radius: root.geom.radius
                             clip: true
                             anchors.horizontalCenter: parent.horizontalCenter
-                            color: "#1a1a1a"   // loading plate behind big photos
+                            color: Services.Colors.surfaceContainer   // loading plate behind big photos
 
                             // the hero<->rect morph: portrait slice on the
                             // smalls (cover scales by height, cropping the
@@ -218,11 +216,28 @@ Item {
                                 source: "file://" + modelData
                                 fillMode: Image.PreserveAspectCrop
                                 asynchronous: true   // keeps the strip from freezing while loading
-                            cache: true
+                                sourceSize.width: 640
+                                cache: true
+                            }
+
+                            Rectangle {
+                                anchors.fill: parent
+                                color: Services.Colors.text
+                                opacity: wallMa.pressed ? 0.14 : (wallMa.containsMouse ? 0.08 : 0)
+                                Behavior on opacity {
+                                    NumberAnimation {
+                                        duration: Services.Motion.effectsFast
+                                        easing.type: Easing.BezierSpline
+                                        easing.bezierCurve: Services.Motion.standardCurve
+                                    }
+                                }
                             }
 
                             MouseArea {
+                                id: wallMa
                                 anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
                                 onClicked: {
                                     Services.Wallpapers.selectedIndex = index
                                     Services.Wallpapers.apply(modelData)
@@ -231,21 +246,8 @@ Item {
                             }
                         }
 
-                        // file name under the hero only — stays in the
-                        // Column at opacity 0 for every card so the column
-                        // height is constant and cards never jump when the
-                        // hero moves; it cross-fades between neighbours
-                        Text {
-                            font.family: Services.Fonts.family
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            text: modelData.split("/").pop().replace(/\.[^.]+$/, "")
-                            color: Services.Colors.text
-                            font.pixelSize: root.geom.font
-                            elide: Text.ElideRight
-                            width: implicitWidth > root.geom.hw ? root.geom.hw : implicitWidth
-                            opacity: slot.focal ? 1 : 0
-                            Behavior on opacity { NumberAnimation { duration: Services.Motion.effectsFast; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.emphasizedDecelerate } }
-                        }
+                        // no file-name caption (removed by request) — the
+                        // hero IS the selection signal, like the theme pane
                     }
                 }
             }

@@ -31,6 +31,14 @@ Singleton {
         // expressions since 0.56 — the legacy "dispatch exit" string errors
         // ("syntax might need to be updated") and silently logs out nothing.
         { icon: "󰍃", command: ["hyprctl", "dispatch", "hl.dsp.exit()"] },
+        // Suspend locks first — the same session lock Super+L fires
+        // (`qs ipc call lock lock`), so waking the machine lands on the
+        // lock screen instead of a live desktop. `&&`, not `;`: if the
+        // lock IPC ever fails we must NOT go to sleep unlocked. The
+        // shell keeps running through suspend (nvidia-470xx-utils ships
+        // SYSTEMD_SLEEP_FREEZE_USER_SESSIONS=false), so the lock window
+        // is already mapped by the time the firmware sleeps.
+        { icon: "󰒲", command: ["sh", "-c", "qs ipc call lock lock && systemctl suspend"] },
         { icon: "󰜉", command: ["systemctl", "reboot"] },
         { icon: "󰐥", command: ["systemctl", "poweroff"] }
     ]

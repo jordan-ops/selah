@@ -1,5 +1,6 @@
 import QtQuick
 import "../services" as Services
+import "../widgets" as Widgets
 
 // The controls column — aether's SettingsSidebar (Palette mode / Generate /
 // Adjust) squeezed into a width an overlay can spare.
@@ -108,7 +109,7 @@ Item {
                             border.color: root.hotSwatch === index
                                 ? Services.Colors.text : Services.Colors.low
                             // Hover lift and press feedback
-                            Behavior on color { NumberAnimation { duration: 100; easing.type: Easing.OutQuad } }
+                            Behavior on color { ColorAnimation { duration: Services.Motion.effectsFast; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.standardCurve } }
                             HoverHandler { onHoveredChanged: root.hotSwatch = hovered ? index : -1 }
                         }
                     }
@@ -148,12 +149,12 @@ Item {
                     color: aether.presetActive ? Services.Colors.accent
                         : Qt.rgba(Services.Colors.text.r, Services.Colors.text.g,
                                   Services.Colors.text.b, 0.08)
-                    Behavior on color { NumberAnimation { duration: 150; easing.type: Easing.OutQuad } }
+                    Behavior on color { ColorAnimation { duration: Services.Motion.effects; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.standardCurve } }
                     Text {
                         id: presetChipT
                         anchors.centerIn: parent
-                        text: aether.presetName + " ✕"
-                        color: Services.Colors.background
+                        text: aether.presetName
+                        color: Services.Colors.primaryText
                         font.family: Services.Fonts.family
                         font.pixelSize: 11
                         font.bold: true
@@ -161,7 +162,6 @@ Item {
                     MouseArea {
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
-                        pressedTemporary: true
                         onClicked: aether.clearPreset()
                     }
                 }
@@ -187,7 +187,7 @@ Item {
                     radius: 8
                     color: Qt.rgba(Services.Colors.text.r, Services.Colors.text.g,
                                    Services.Colors.text.b, 0.08)
-                    border.color: Services.Colors.low
+                    border.color: Qt.rgba(Services.Colors.outlineVariant.r, Services.Colors.outlineVariant.g, Services.Colors.outlineVariant.b, 0.35)
                     border.width: 1
                     Text {
                         anchors.left: parent.left
@@ -198,19 +198,17 @@ Item {
                         font.family: Services.Fonts.family
                         font.pixelSize: 12
                     }
-                    Text {
-                        font.family: Services.Fonts.family
+                    Widgets.MaterialIconSymbol {
                         anchors.right: parent.right
                         anchors.rightMargin: 10
                         anchors.verticalCenter: parent.verticalCenter
-                        text: "▾"
-                        color: Services.Colors.textMuted
-                        font.pixelSize: 12
+                        content: "expand_more"
+                        iconSize: 16
+                        customColor: Services.Colors.textMuted
                     }
                     MouseArea {
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
-                        pressedTemporary: true
                         onClicked: root.menu = root.menu === "modes" ? "" : "modes"
                     }
                 }
@@ -218,10 +216,10 @@ Item {
                     id: darkLight
                     width: 104; height: 34; radius: 8
                     // Subtle press feedback
-                    Behavior on color { ColorAnimation { duration: 80 } }
+                    Behavior on color { ColorAnimation { duration: Services.Motion.effectsFast; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.standardCurve } }
                     color: Qt.rgba(Services.Colors.text.r, Services.Colors.text.g,
                                    Services.Colors.text.b, 0.08)
-                    border.color: Services.Colors.low
+                    border.color: Qt.rgba(Services.Colors.outlineVariant.r, Services.Colors.outlineVariant.g, Services.Colors.outlineVariant.b, 0.35)
                     border.width: 1
                     Row {
                         anchors.fill: parent
@@ -234,7 +232,7 @@ Item {
                                 color: aether.lightMode === modelData.v
                                     ? Services.Colors.accent : "transparent"
                                 // Press feedback
-                                Behavior on color { ColorAnimation { duration: 80 } }
+                                Behavior on color { ColorAnimation { duration: Services.Motion.effectsFast; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.standardCurve } }
                                 Text {
                                     anchors.centerIn: parent
                                     text: modelData.l
@@ -247,7 +245,6 @@ Item {
                                 MouseArea {
                                     anchors.fill: parent
                                     cursorShape: Qt.PointingHandCursor
-                                    pressedTemporary: true
                                     onClicked: aether.setLightMode(modelData.v)
                                 }
                             }
@@ -263,31 +260,29 @@ Item {
                     : Qt.rgba(Services.Colors.text.r, Services.Colors.text.g,
                               Services.Colors.text.b, 0.08)
                     // Subtle press feedback
-                    Behavior on color { ColorAnimation { duration: 80 } }
-                border.color: Services.Colors.low
+                    Behavior on color { ColorAnimation { duration: Services.Motion.effectsFast; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.standardCurve } }
+                border.color: Qt.rgba(Services.Colors.outlineVariant.r, Services.Colors.outlineVariant.g, Services.Colors.outlineVariant.b, 0.35)
                 border.width: 1
                 Text {
                     anchors.left: parent.left
                     anchors.leftMargin: 10
                     anchors.verticalCenter: parent.verticalCenter
                     text: aether.presetActive ? "Preset · " + aether.presetName : "Presets"
-                    color: aether.presetActive ? Services.Colors.background : Services.Colors.text
+                    color: aether.presetActive ? Services.Colors.primaryText : Services.Colors.text
                     font.family: Services.Fonts.family
                     font.pixelSize: 12
                 }
-                Text {
-                    font.family: Services.Fonts.family
+                Widgets.MaterialIconSymbol {
                     anchors.right: parent.right
                     anchors.rightMargin: 10
                     anchors.verticalCenter: parent.verticalCenter
-                    text: "▾"
-                    color: aether.presetActive ? Services.Colors.background : Services.Colors.textMuted
-                    font.pixelSize: 12
+                    content: "expand_more"
+                    iconSize: 16
+                    customColor: aether.presetActive ? Services.Colors.primaryText : Services.Colors.textMuted
                 }
                 MouseArea {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
-                    pressedTemporary: true
                     onClicked: root.menu = root.menu === "presets" ? "" : "presets"
                 }
             }
@@ -297,6 +292,7 @@ Item {
             // ---------------- Adjust ----------------
             Row {
                 width: col.width
+                spacing: 8
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
                     text: "ADJUST"
@@ -306,16 +302,26 @@ Item {
                     font.bold: true
                     font.letterSpacing: 1
                 }
-                Item { width: parent.width - resetT.width - showT.width - 36; height: 1 }
+                // spacer: pushes the two links to the right edge. A Row
+                // lays its children out in order, so the gap has to be an
+                // item — and it has to be ONE item, or the two links end
+                // up on top of each other.
+                Item {
+                    width: Math.max(0, col.width - 30 - showT.width - resetT.width - 24)
+                    height: 1
+                }
                 Text {
                     id: showT
                     anchors.verticalCenter: parent.verticalCenter
+                    // explicit width so the label can animate between
+                    // "all 12" and "fewer" — implicitWidth is read-only,
+                    // so the Behavior has to sit on width.
+                    width: implicitWidth
                     text: root.showAll ? "fewer" : "all 12"
                     color: Services.Colors.accent
                     font.family: Services.Fonts.family
                     font.pixelSize: 11
-                    // Subtle press feedback
-                    Behavior on implicitWidth { NumberAnimation { duration: 50 } }
+                    Behavior on width { NumberAnimation { duration: Services.Motion.short1 } }
                     MouseArea {
                         anchors.fill: parent
                         anchors.margins: -6
@@ -326,13 +332,10 @@ Item {
                 Text {
                     id: resetT
                     anchors.verticalCenter: parent.verticalCenter
-                    x: showT.x + showT.width + 12
                     text: "reset"
                     color: Services.Colors.textMuted
                     font.family: Services.Fonts.family
                     font.pixelSize: 11
-                    // Subtle press feedback
-                    Behavior on implicitWidth { NumberAnimation { duration: 50 } }
                     MouseArea {
                         anchors.fill: parent
                         anchors.margins: -6
@@ -358,7 +361,7 @@ Item {
                         radius: 6
                         color: Qt.rgba(Services.Colors.text.r, Services.Colors.text.g,
                                        Services.Colors.text.b, 0.08)
-                        border.color: Services.Colors.low
+                        border.color: Qt.rgba(Services.Colors.outlineVariant.r, Services.Colors.outlineVariant.g, Services.Colors.outlineVariant.b, 0.35)
                         border.width: 1
                         Text {
                             id: nudgeT

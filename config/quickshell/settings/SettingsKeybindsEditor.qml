@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import "../services" as Services
+import "../widgets" as Widgets
 
 // Keybinding editor — the `keybinds` row type (a card): reads
 // ~/.config/hypr/binds.lua, lists every top-level hl.bind statement
@@ -313,7 +314,7 @@ Item {
             height: inner.implicitHeight + 24
             radius: 16
             color: Services.Colors.surface
-            border.color: Services.Colors.low
+            border.color: Qt.rgba(Services.Colors.outlineVariant.r, Services.Colors.outlineVariant.g, Services.Colors.outlineVariant.b, 0.35)
             border.width: 1
 
             Column {
@@ -334,7 +335,7 @@ Item {
                         width: inner.width - countTxt.width - 8
                         height: 26
                         radius: 8
-                        color: Services.Colors.background
+                        color: Services.Colors.surfaceContainerLowest
                         border.width: 1
                         border.color: searchInput.activeFocus
                             ? Services.Colors.accent : Services.Colors.low
@@ -388,7 +389,7 @@ Item {
                         width: 168
                         height: 26
                         radius: 8
-                        color: Services.Colors.background
+                        color: Services.Colors.surfaceContainerLowest
                         border.width: 1
                         border.color: chordIn.activeFocus
                             ? Services.Colors.accent : Services.Colors.low
@@ -423,7 +424,7 @@ Item {
                         width: inner.width - 168 - descIn.width - addBtn.width - 24
                         height: 26
                         radius: 8
-                        color: Services.Colors.background
+                        color: Services.Colors.surfaceContainerLowest
                         border.width: 1
                         border.color: cmdIn.activeFocus
                             ? Services.Colors.accent : Services.Colors.low
@@ -459,7 +460,7 @@ Item {
                         width: 132
                         height: 26
                         radius: 8
-                        color: Services.Colors.background
+                        color: Services.Colors.surfaceContainerLowest
                         border.width: 1
                         border.color: descF.activeFocus
                             ? Services.Colors.accent : Services.Colors.low
@@ -648,15 +649,14 @@ Item {
                                         }
                                     }
 
-                                    Text {
-                                        font.family: Services.Fonts.family
+                                    Widgets.MaterialIconSymbol {
                                         width: 18
                                         height: parent.height
                                         verticalAlignment: Text.AlignVCenter
                                         horizontalAlignment: Text.AlignRight
-                                        text: "✕"
-                                        font.pixelSize: 12
-                                        color: delMa.containsMouse
+                                        content: "close"
+                                        iconSize: 15
+                                        customColor: delMa.containsMouse
                                             ? Services.Colors.accent : Services.Colors.textMuted
 
                                         MouseArea {

@@ -42,9 +42,14 @@ Item {
         now: new Date(),
         lockRequested: true,
         authenticatingPassword: false,
+        authHint: "",
         failureMessage: "",
         focusPassword: function () {},
-        submitPassword: function () {}
+        submitPassword: function () {},
+        // the preview has no auth behind it — same shape as LockScreen's
+        // read-only bindings onto LockAuth, so the components bind
+        // against the same property set either way
+        clearFailure: function () {}
     })
 
     readonly property var styleComponent: {
@@ -81,7 +86,7 @@ Item {
         clip: true
         color: Services.Colors.background
         border.width: 1
-        border.color: Services.Colors.low
+        border.color: Qt.rgba(Services.Colors.outlineVariant.r, Services.Colors.outlineVariant.g, Services.Colors.outlineVariant.b, 0.35)
 
         // screen-sized canvas, scaled into the card. transformOrigin
         // TopLeft so the whole surface lands inside the clip instead of
@@ -140,7 +145,7 @@ Item {
                     text: modelData.label
                     font.pixelSize: 12
                     font.bold: selected
-                    color: selected ? Services.Colors.background
+                    color: selected ? Services.Colors.primaryText
                                    : Services.Colors.textMuted
 
                     Behavior on color {

@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell.Networking
 import "../services" as Services
+import "../widgets" as Widgets
 
 // The "advanced" half of the hybrid picker approach: full device lists with
 // real actions (pair, trust, forget), given actual room to breathe instead
@@ -16,7 +17,7 @@ Rectangle {
     // follows" idea as the pill's notif/launcher modes).
     readonly property bool isAudio: Services.ControlCenter.advancedPanel === "audio"
     height: isAudio ? Math.min(380, 56 + Math.max(1, Services.Volume.sinks.length) * 50) : 380
-    radius: 18
+    radius: 20  // Nebula port
     // panel, not background — this card is the other half of the control
     // center, so it takes the same appearance.transparency alpha as the
     // pill it docks beside (opaque background would have made the blur
@@ -107,13 +108,16 @@ Rectangle {
                 font.bold: true
             }
             Item { width: parent.width - 170; height: 1 }
-            Text {
-                font.family: Services.Fonts.family
-                text: "✕"
-                font.pixelSize: 13
-                color: Services.Colors.text
+            Widgets.MaterialIconSymbol {
+                content: "close"
+                iconSize: 16
+                customColor: advCloseMa.containsMouse ? Services.Colors.accent : Services.Colors.text
                 MouseArea {
+                    id: advCloseMa
                     anchors.fill: parent
+                    anchors.margins: -6
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
                     onClicked: Services.ControlCenter.closeAdvanced()
                 }
             }
@@ -146,10 +150,18 @@ Rectangle {
                 property bool isActive: Services.Volume.isCurrentSink(modelData)
                 width: parent ? parent.width : 0
                 height: 44
-                radius: 8
+                radius: 15  // Nebula: row = large
                 color: isActive
                     ? Qt.rgba(Services.Colors.accent.r, Services.Colors.accent.g, Services.Colors.accent.b, 0.14)
-                    : Services.Colors.surface
+                    : (audioRowMa.containsMouse ? Services.Colors.surfaceContainerHighest : Services.Colors.surface)
+
+                Behavior on color {
+                    ColorAnimation {
+                        duration: Services.Motion.effectsFast
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: Services.Motion.standardCurve
+                    }
+                }
 
                 Text {
                     font.family: Services.Fonts.family
@@ -165,7 +177,10 @@ Rectangle {
                 }
 
                 MouseArea {
+                    id: audioRowMa
                     anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
                     onClicked: Services.Volume.setSink(modelData)
                 }
             }
@@ -212,7 +227,7 @@ Rectangle {
                 Rectangle {
                     width: parent.width
                     height: 44
-                    radius: 8
+                    radius: 15  // Nebula: row = large
                     color: modelData.connected
                         ? Qt.rgba(Services.Colors.accent.r, Services.Colors.accent.g, Services.Colors.accent.b, 0.14)
                         : Services.Colors.surface
@@ -247,7 +262,7 @@ Rectangle {
                             text: "Connect"
                             font.pixelSize: 11
                             color: Services.Colors.accent
-                            MouseArea { anchors.fill: parent; onClicked: { netAdvRow.errorText = ""; Services.Network.connectToNetwork(modelData) } }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { netAdvRow.errorText = ""; Services.Network.connectToNetwork(modelData) } }
                         }
                         Text {
                             font.family: Services.Fonts.family
@@ -255,15 +270,15 @@ Rectangle {
                             text: "Disconnect"
                             font.pixelSize: 11
                             color: Services.Colors.text
-                            MouseArea { anchors.fill: parent; onClicked: modelData.disconnect() }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: modelData.disconnect() }
                         }
                         Text {
                             font.family: Services.Fonts.family
                             visible: modelData.known
                             text: "Forget"
                             font.pixelSize: 11
-                            color: "#e06060"
-                            MouseArea { anchors.fill: parent; onClicked: modelData.forget() }
+                            color: Services.Colors.error
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: modelData.forget() }
                         }
                     }
                 }
@@ -293,7 +308,7 @@ Rectangle {
                     Rectangle {
                         width: parent.width - 40
                         height: 26
-                        radius: 6
+                        radius: 13  // Nebula: field pill = h/2
                         color: Services.Colors.surface
                         border.color: Qt.rgba(Services.Colors.text.r, Services.Colors.text.g, Services.Colors.text.b, 0.15)
                         border.width: 1
@@ -334,6 +349,7 @@ Rectangle {
                         color: Services.Colors.accent
                         MouseArea {
                             anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 root.passwordTarget = null
                                 Services.Network.connectToNetworkWithPsk(netAdvRow.modelData, netAdvPw.text)
@@ -347,7 +363,7 @@ Rectangle {
                     visible: netAdvRow.errorText !== ""
                     text: netAdvRow.errorText
                     font.pixelSize: 10
-                    color: "#e06060"
+                    color: Services.Colors.error
                 }
             }
         }
@@ -374,7 +390,7 @@ Rectangle {
                 required property var modelData
                 width: parent ? parent.width : 0
                 height: 56
-                radius: 8
+                radius: 15  // Nebula: row = large
                 color: modelData.connected
                     ? Qt.rgba(Services.Colors.accent.r, Services.Colors.accent.g, Services.Colors.accent.b, 0.14)
                     : Services.Colors.surface
@@ -423,7 +439,7 @@ Rectangle {
                         text: "Pair"
                         font.pixelSize: 11
                         color: Services.Colors.accent
-                        MouseArea { anchors.fill: parent; onClicked: Services.Bluetooth.pairDevice(modelData) }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Services.Bluetooth.pairDevice(modelData) }
                     }
                     Text {
                         font.family: Services.Fonts.family
@@ -431,7 +447,7 @@ Rectangle {
                         text: "Connect"
                         font.pixelSize: 11
                         color: Services.Colors.accent
-                        MouseArea { anchors.fill: parent; onClicked: Services.Bluetooth.connectDevice(modelData) }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Services.Bluetooth.connectDevice(modelData) }
                     }
                     Text {
                         font.family: Services.Fonts.family
@@ -439,7 +455,7 @@ Rectangle {
                         text: "Disconnect"
                         font.pixelSize: 11
                         color: Services.Colors.text
-                        MouseArea { anchors.fill: parent; onClicked: Services.Bluetooth.disconnectDevice(modelData) }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Services.Bluetooth.disconnectDevice(modelData) }
                     }
                     Text {
                         font.family: Services.Fonts.family
@@ -449,15 +465,15 @@ Rectangle {
                         color: Services.Colors.text
                         // `trusted` is a writable property per BluetoothDevice's
                         // docs — no separate trust()/untrust() function needed.
-                        MouseArea { anchors.fill: parent; onClicked: modelData.trusted = !modelData.trusted }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: modelData.trusted = !modelData.trusted }
                     }
                     Text {
                         font.family: Services.Fonts.family
                         visible: modelData.paired
                         text: "Forget"
                         font.pixelSize: 11
-                        color: "#e06060"
-                        MouseArea { anchors.fill: parent; onClicked: Services.Bluetooth.forgetDevice(modelData) }
+                        color: Services.Colors.error
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Services.Bluetooth.forgetDevice(modelData) }
                     }
                 }
             }

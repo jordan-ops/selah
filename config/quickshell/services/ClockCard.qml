@@ -26,9 +26,26 @@ Singleton {
     function toggle() { open = !open }
     function close() { open = false }
 
+    // tasks deep-link: opens the card straight on the tasks view for
+    // `key` ("YYYY-MM-DD", default today). The popup listens for the
+    // nonce bump (property-change connections only fire on value
+    // change, so a repeated identical key still re-triggers).
+    property string tasksKey: ""
+    property int tasksNonce: 0
+    function openTasks(key) {
+        const d = new Date()
+        const pad = n => (n < 10 ? "0" : "") + n
+        root.tasksKey = key && key !== ""
+            ? key
+            : d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate())
+        root.tasksNonce++
+        root.open = true
+    }
+
     // same IPC pattern as ControlCenter/PowerMenu
     IpcHandler {
         target: "clockcard"
         function toggle() { root.toggle() }
+        function tasks(key: string): void { root.openTasks(key) }
     }
 }

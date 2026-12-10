@@ -28,10 +28,25 @@ Row {
         Rectangle {
             width: 64
             height: 64
-            radius: 12
-            color: itemArea.containsMouse ? Services.Colors.surface : "transparent"
+            radius: itemArea.pressed ? 20 : 12
+            color: itemArea.containsMouse ? Services.Colors.surfaceContainerHighest : "transparent"
             border.width: itemArea.containsMouse ? 2 : 0
             border.color: Services.Colors.accent
+            scale: itemArea.pressed ? 0.92 : 1
+
+            Behavior on radius {
+                NumberAnimation {
+                    duration: Services.Motion.effectsFast
+                    easing.type: Easing.BezierSpline
+                    easing.bezierCurve: Services.Motion.standardCurve
+                }
+            }
+            Behavior on scale {
+                SpringAnimation {
+                    spring: Services.Motion.popSpring
+                    damping: Services.Motion.popDamping
+                }
+            }
 
             // hover feedback — the swatch lights up under the cursor
             // instead of snapping to it
@@ -75,6 +90,7 @@ Row {
                 id: itemArea
                 anchors.fill: parent
                 hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
                 onClicked: {
                     root.actionTriggered(modelData.command)
                     Services.PowerMenu.open = false

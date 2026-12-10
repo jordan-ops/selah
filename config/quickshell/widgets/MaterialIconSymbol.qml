@@ -10,9 +10,19 @@ CustomText{
     property real iconSize: 16
     property real fill: 0
 
+    // Variable icon fonts scale cleanest with Qt distance-field rendering
+    // and unhinted outlines at regular weight rather than body-text hinting.
+    renderType: Text.QtRendering
+    weight: 400
+
     font {
-        hintingPreference: Font.PreferFullHinting
+        hintingPreference: Font.PreferNoHinting
         family: "Material Symbols Rounded"
         pixelSize: Math.round(iconSize)
+        variableAxes: ({
+            "FILL": root.fill,
+            "GRAD": 0,
+            "opsz": Math.max(20, Math.min(48, Math.round(root.iconSize)))
+        })
     }
 }

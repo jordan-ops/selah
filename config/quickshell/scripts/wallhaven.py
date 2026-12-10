@@ -71,6 +71,9 @@ from pathlib import Path
 
 API = "https://wallhaven.cc/api/v1"
 TIMEOUT = 30
+# thumbnails are small and must not hold the picker up: a slow CDN
+# answer is worse than none, and the grid falls back to the CDN anyway
+THUMB_TIMEOUT = 10
 # Cloudflare answers Python's default "Python-urllib/3.x" user agent with a
 # 403 (checked live), so EVERY request — API and image — carries a browser UA.
 UA = ("Mozilla/5.0 (X11; Linux x86_64; rv:128.0) "
@@ -80,8 +83,10 @@ DEFAULT_DEST = Path.home() / ".cache" / "wallhaven"
 # Exactly the fields callers may rely on: aether-apply.sh reads id (to pick)
 # and, via download, the path; a browser would want thumbs and resolution.
 # A fixed shape means API additions can never change this output.
-RESULT_FIELDS = ("id", "url", "resolution", "category", "purity", "thumbs",
-                 "path")
+# file_size is the ORIGINAL download size in bytes — aether's own card footer
+# prints it ("1.7 MB"), so the quickshell picker needs it too.
+RESULT_FIELDS = ("id", "url", "resolution", "file_size", "category", "purity",
+                 "thumbs", "path", "thumb_path")
 
 # Search flags that take a value: _normalize_search_argv needs this to know
 # where a flag's value ends, so it must stay in sync with build_parser().
@@ -375,6 +380,131 @@ def _search(params):
     return api_get("/search", retry, "search", raw_query_keys=("q",))
 
 
+# --- thumbnails --------------------------------------------------------------
+# The quickshell picker reads the palette out of a LOCAL file — aether's
+# --extract-palette cannot read a URL — and the grid draws far faster from
+# a file than from the network. So the search keeps a local copy of the
+# "large" thumb next to aether's own cache and reports its path.
+THUMB_DIR = Path.home() / ".cache" / "aether" / "wallhaven-thumbs"
+
+
+def _fetch_thumb(url, dest):
+    """One thumbnail into place. Returns the path, or None on failure."""
+    if dest.is_file():
+        return dest
+    part = dest.with_name(dest.name + ".part")
+    req = urllib.request.Request(url, headers={"User-Agent": UA})
+    try:
+        with urllib.request.urlopen(req, timeout=THUMB_TIMEOUT) as resp:
+            with open(part, "wb") as fh:
+                while True:
+                    chunk = resp.read(64 * 1024)
+                    if not chunk:
+                        break
+                    fh.write(chunk)
+        os.replace(part, dest)
+        return dest
+    except Exception:
+        with contextlib.suppress(OSError):
+            part.unlink(missing_ok=True)
+        return None
+
+
+def cache_thumbs(results):
+    """Fill the local thumb cache for these results. Never raises.
+
+    The downloads run in parallel: 24 images one after another is ~8 s of
+    waiting before the grid can draw anything, and the picker shows a
+    "searching ..." line for every one of them.
+    """
+    try:
+        THUMB_DIR.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        return
+    todo = []
+    for w in results:
+        wid = w.get("id")
+        thumbs = w.get("thumbs") or {}
+        url = thumbs.get("large") or thumbs.get("original")
+        if not wid or not url:
+            continue
+        dest = THUMB_DIR / (wid + ".jpg")
+        if dest.is_file():
+            w["thumb_path"] = str(dest)
+            continue
+        todo.append((url, dest, w))
+    if not todo:
+        return
+    try:
+        from concurrent.futures import ThreadPoolExecutor
+    except ImportError:
+        for url, dest, w in todo:
+            try:
+                path = _fetch_thumb(url, dest)
+            except Exception:
+                path = None
+            if path is not None:
+                w["thumb_path"] = str(path)
+        return
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        futures = {pool.submit(_fetch_thumb, url, dest): (dest, w)
+                   for url, dest, w in todo}
+        for fut, (dest, w) in futures.items():
+            try:
+                path = fut.result()
+            except Exception:
+                path = None
+            if path is not None:
+                w["thumb_path"] = str(path)
+
+
+def cmd_thumb(args):
+    """Fetch ONE wallpaper's thumbnail into the local cache.
+
+    The picker draws the grid straight from wallhaven's CDN, so a whole
+    page of images never has to be downloaded up front. The palette is
+    read out of a LOCAL file, though — aether cannot read a URL — so the
+    one image the user is actually looking at is fetched on demand, the
+    moment it is selected.
+
+    The thumbnail URL is DERIVED from the id (wallhaven serves them at
+    /<size>/<first-two>/<id>.jpg), so this costs no API call at all: the
+    API is rate-limited to a handful of anonymous requests a minute, and
+    asking it for one image per selection burned through that budget and
+    left the picker spinning.
+    """
+    wid = extract_id(args.ref)
+    try:
+        THUMB_DIR.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise WallhavenError(
+            "cannot prepare {0}: {1}".format(THUMB_DIR, exc)) from None
+    dest = THUMB_DIR / (wid + ".jpg")
+    if dest.is_file():
+        print(dest)                       # stdout carries ONLY the path
+        return 0
+    urls = ["https://th.wallhaven.cc/lg/{0}/{1}.jpg".format(wid[:2], wid),
+            "https://th.wallhaven.cc/orig/{0}/{1}.jpg".format(wid[:2], wid)]
+    for url in urls:
+        path = _fetch_thumb(url, dest)
+        if path is not None:
+            print(path)
+            return 0
+    # the derived URL did not work for this one — ask the API after all
+    data = _wallpaper(wid, args)
+    thumbs = data.get("thumbs") or {}
+    url = thumbs.get("large") or thumbs.get("original")
+    if not url:
+        raise WallhavenError(
+            "wallpaper {0} has no thumbnail".format(wid))
+    path = _fetch_thumb(url, dest)
+    if path is None:
+        raise WallhavenError(
+            "cannot fetch the thumbnail for {0}".format(wid))
+    print(path)                       # stdout carries ONLY the path
+    return 0
+
+
 def cmd_search(args):
     query = " ".join(args.query)
     if args.similar:
@@ -386,7 +516,9 @@ def cmd_search(args):
         # `q`, NOT `query`: wallhaven silently ignores `query=` (verified
         # live — unfiltered results, meta.query null), which would let the
         # search look like it worked while dropping the words entirely.
-        "q": query,
+        # An EMPTY q is worse: wallhaven answers 500. So the key is left
+        # out entirely when there are no words — that is the site's own
+        # "browse everything" call and it works.
         "categories": args.categories,
         "purity": args.purity,
         "sorting": args.sorting,
@@ -394,6 +526,8 @@ def cmd_search(args):
         "page": args.page,
         "apikey": _apikey(args),
     }
+    if query:
+        params["q"] = query
     # Sent only when actually given, so every other default stays the API's
     # own. seed is forwarded despite being currently ignored by wallhaven
     # (checked live 2026-10: it regenerates a fresh seed every request, even
@@ -415,6 +549,8 @@ def cmd_search(args):
                for w in (data or []) if isinstance(w, dict)]
     if args.limit is not None:
         results = results[:args.limit]
+    if args.cache_thumbs:
+        cache_thumbs(results)
     json.dump({"results": results, "meta": (doc.get("meta") or {})},
               sys.stdout, indent=2)
     print()
@@ -512,6 +648,18 @@ def build_parser():
                     help="search for wallpapers LIKE this one — wallhaven's "
                          "own 'Search for similar...' (id or wallhaven URL); "
                          "needs no API key")
+    sp.add_argument("--all", action="store_true",
+                    help="browse EVERY wallpaper, no query words — the "
+                         "wallhaven API allows an empty q, which is what the "
+                         "quickshell picker sends when the search box is empty")
+    sp.add_argument("--no-thumbs", action="store_true",
+                    help="do not cache the thumbnails locally (metadata "
+                         "only, no image files written)")
+    sp.add_argument("--cache-thumbs", action="store_true",
+                    help="ALSO download every thumbnail into the local "
+                         "cache before answering — slow for a whole page, "
+                         "which is why the quickshell picker asks for one "
+                         "image at a time with the `thumb` command instead")
     sp.add_argument("--categories", default="111", metavar="MASK",
                     help="general/anime/people bitmask (default: 111)")
     sp.add_argument("--purity", default="100", metavar="MASK",
@@ -547,6 +695,14 @@ def build_parser():
                     help="e.g. 85jxjo or https://wallhaven.cc/w/85jxjo")
     ip.set_defaults(func=cmd_info)
 
+    tp = sub.add_parser("thumb",
+                        help="fetch one thumbnail into the local cache "
+                             "(absolute path on stdout)")
+    add_apikey(tp)
+    tp.add_argument("ref", metavar="id|url",
+                    help="e.g. 85jxjo or https://wallhaven.cc/w/85jxjo")
+    tp.set_defaults(func=cmd_thumb)
+
     dp = sub.add_parser("download",
                         help="fetch the full image (absolute path on stdout)")
     add_apikey(dp)
@@ -571,7 +727,7 @@ def main(argv=None):
         if args.similar and args.query:
             parser.error("--similar replaces the query words, "
                          "it does not add to them")
-        if not args.similar and not args.query:
+        if not args.similar and not args.query and not args.all:
             parser.error("search wants query words, or --similar <id|url>")
     try:
         return args.func(args)

@@ -32,6 +32,14 @@ Singleton{
         return root.isWifi ? "󰤨" : "󰈀"
     }
 
+    // Material Symbols ligature twin of `glyph` above — same three
+    // states, for the M3 consumers (BatteryRing centre, CC net icon +
+    // Network tile, WifiIcon). `glyph` stays for legacy Text consumers.
+    readonly property string iconName:{
+        if (!root.connected) return "signal_wifi_off"
+        return root.isWifi ? "wifi" : "lan"
+    }
+
     // The wifi radio device itself, regardless of connection state —
     // separate from activeDevice above, which is only set once something
     // is actually connected. Needed to scan for and list nearby networks.

@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import "../services" as Services
+import "../widgets" as Widgets
 
 // Expanding dropdown — the new `dropdown` row type, for lists too long
 // for chips (layouts, fonts). The trigger sits where the chips would;
@@ -345,20 +346,11 @@ Item {
                     }
                 }
             }
-            Text {
-                font.family: Services.Fonts.family
+            Widgets.MaterialIconSymbol {
                 anchors.verticalCenter: parent.verticalCenter
-                text: "󰁸"     // chevron-down
-                font.pixelSize: 12
-                color: root.open ? Services.Colors.background : Services.Colors.textMuted
-
-                Behavior on color {
-                    ColorAnimation {
-                        duration: Services.Motion.effectsFast
-                        easing.type: Easing.BezierSpline
-                        easing.bezierCurve: Services.Motion.emphasizedDecelerate
-                    }
-                }
+                content: "expand_more"
+                iconSize: 16
+                customColor: root.open ? Services.Colors.background : Services.Colors.textMuted
             }
         }
 
@@ -387,7 +379,7 @@ Item {
         height: implicitHeight
         radius: 10
         color: Services.Colors.background
-        border.color: Services.Colors.low
+        border.color: Qt.rgba(Services.Colors.outlineVariant.r, Services.Colors.outlineVariant.g, Services.Colors.outlineVariant.b, 0.35)
         border.width: 1
         clip: true
 

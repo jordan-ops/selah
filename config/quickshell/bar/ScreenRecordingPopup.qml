@@ -1,5 +1,6 @@
 import QtQuick
 import "../services" as Services
+import "../widgets" as Widgets
 
 Rectangle {
     id: root
@@ -9,13 +10,13 @@ Rectangle {
     // instead of pooling under the buttons. Bar's modes.recording follows
     // at card + 20px top/bottom = 380.
     height: 340
-    radius: 18
+    radius: 20  // Nebula port
     // In-pill card now (was a standalone popup window): tonal surface +
     // hairline outline, the mediaCard language — `background` would vanish
     // into the pill, which is exactly the background color.
-    color: Services.Colors.surface
+    color: Services.Colors.surfaceContainerHigh
     border.width: 1
-    border.color: Services.Colors.low
+    border.color: Services.Colors.outline
 
     // Escape closes — normally caught by the pill's Keys handler (focus is
     // forced onto the pill while this card is up, and handlers bubble from
@@ -73,12 +74,11 @@ Rectangle {
                 width: 22; height: 22; radius: 11
                 color: closeArea.containsMouse ? Services.Colors.surface : "transparent"
 
-                Text {
-                    font.family: Services.Fonts.family
+                Widgets.MaterialIconSymbol {
                     anchors.centerIn: parent
-                    text: "✕"
-                    font.pixelSize: 12
-                    color: closeArea.containsMouse ? Services.Colors.text : Services.Colors.text_muted
+                    content: "close"
+                    iconSize: 15
+                    customColor: closeArea.containsMouse ? Services.Colors.text : Services.Colors.textMuted
                 }
 
                 MouseArea {
@@ -113,7 +113,7 @@ Rectangle {
             font.weight: Font.Light
             color: Services.ScreenRecording.recording
                 || Services.ScreenRecording.lastError !== ""
-                ? "#e06060" : Services.Colors.text_muted
+                ? Services.Colors.critical : Services.Colors.textMuted
             elide: Text.ElideRight
         }
 
@@ -154,6 +154,7 @@ Rectangle {
                         }
                         MouseArea {
                             anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
                             onClicked: Services.ScreenRecording.setCaptureTarget(modelData.key)
                         }
                     }
@@ -187,7 +188,7 @@ Rectangle {
                         font.pixelSize: 11
                         color: Services.ScreenRecording.audioMic ? Services.Colors.accent : Services.Colors.text
                     }
-                    MouseArea { anchors.fill: parent; onClicked: Services.ScreenRecording.toggleMic() }
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Services.ScreenRecording.toggleMic() }
                 }
 
                 Rectangle {
@@ -204,7 +205,7 @@ Rectangle {
                         font.pixelSize: 11
                         color: Services.ScreenRecording.audioSystem ? Services.Colors.accent : Services.Colors.text
                     }
-                    MouseArea { anchors.fill: parent; onClicked: Services.ScreenRecording.toggleSystem() }
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Services.ScreenRecording.toggleSystem() }
                 }
             }
         }
@@ -236,7 +237,7 @@ Rectangle {
                     font.pixelSize: 11
                     color: Services.ScreenRecording.compress ? Services.Colors.accent : Services.Colors.text
                 }
-                MouseArea { anchors.fill: parent; onClicked: Services.ScreenRecording.toggleCompress() }
+                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Services.ScreenRecording.toggleCompress() }
             }
         }
 
@@ -261,9 +262,9 @@ Rectangle {
                     text: "● Start"
                     font.pixelSize: 13
                     font.bold: true
-                    color: "#ffffff"
+                    color: Services.Colors.errorText
                 }
-                MouseArea { anchors.fill: parent; onClicked: { Services.ScreenRecording.startRecording(); Services.ScreenRecording.close(); } }
+                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { Services.ScreenRecording.startRecording(); Services.ScreenRecording.close(); } }
             }
 
             Rectangle {
@@ -271,7 +272,7 @@ Rectangle {
                 width: 100; height: 36; radius: 18
                 color: Services.Colors.surface
                 Text { font.family: Services.Fonts.family; anchors.centerIn: parent; text: "Stop"; font.pixelSize: 13; color: Services.Colors.text }
-                MouseArea { anchors.fill: parent; onClicked: Services.ScreenRecording.stopRecording() }
+                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Services.ScreenRecording.stopRecording() }
             }
 
             Rectangle {
@@ -279,7 +280,7 @@ Rectangle {
                 width: 100; height: 36; radius: 18
                 color: Qt.rgba(0.5, 0.5, 0.5, 0.12)
                 Text { font.family: Services.Fonts.family; anchors.centerIn: parent; text: "Discard"; font.pixelSize: 13; color: Services.Colors.text_muted }
-                MouseArea { anchors.fill: parent; onClicked: Services.ScreenRecording.discardRecording() }
+                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Services.ScreenRecording.discardRecording() }
             }
         }
     }

@@ -4,7 +4,9 @@
   "path": "/home/jordan-sama/.local/share/selah-video-dl/selah-dl.py",
   "type": "stdio",
   "allowed_origins": [
-    "chrome-extension://haccjembbbjlmhbfokjkbacdhlikfomd/",
-    "chrome-extension://ccdjpghloppngiaiaaahajkpedepljfl/"
+    "chrome-extension://aahmmmhimalaaclcbaacfgghcagjjcic/",
+    "chrome-extension://ccdjpghloppngiaiaaahajkpedepljfl/",
+    "chrome-extension://ckjkbfgjkbmmcncbhhpfkheobagaaknk/",
+    "chrome-extension://haccjembbbjlmhbfokjkbacdhlikfomd/"
   ]
 }

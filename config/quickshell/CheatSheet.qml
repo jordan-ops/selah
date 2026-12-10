@@ -15,6 +15,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import "./services" as Services
+import "./brand" as Brand
 
 Variants {
     model: Quickshell.screens
@@ -28,14 +29,29 @@ Variants {
             && Services.Keybinds.ownerScreen !== ""
             && Services.Keybinds.ownerScreen === (modelData ? modelData.name : "")
 
-        visible: owns
-        color: Services.Colors.background
+        property bool windowVisible: false
+        visible: windowVisible
+        color: "transparent"
         anchors { top: true; bottom: true; left: true; right: true }
         exclusionMode: ExclusionMode.Ignore
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.keyboardFocus: owns ? WlrKeyboardFocus.Exclusive
                                            : WlrKeyboardFocus.None
         WlrLayershell.namespace: "selah-cheatsheet"
+
+        onOwnsChanged: {
+            if (owns) {
+                exitTimer.stop()
+                windowVisible = true
+            } else {
+                exitTimer.restart()
+            }
+        }
+        Timer {
+            id: exitTimer
+            interval: Math.max(Services.Motion.effects, Services.Motion.emphasizedExit) + 60
+            onTriggered: if (!win.owns) win.windowVisible = false
+        }
 
         // Every duration/spring below comes from a Motion token, and the
         // tokens collapse to 0 (springs to the instant pair) while
@@ -50,7 +66,7 @@ Variants {
         // scrim — click anywhere outside the card to dismiss
         Rectangle {
             anchors.fill: parent
-            color: Qt.rgba(0, 0, 0, 0.6)
+            color: Qt.rgba(Services.Colors.scrim.r, Services.Colors.scrim.g, Services.Colors.scrim.b, 0.6)
             opacity: win.owns ? 1 : 0
 
             Behavior on opacity {
@@ -75,7 +91,7 @@ Variants {
             radius: 18
             clip: true
             color: Services.Colors.background
-            border.color: Services.Colors.low
+            border.color: Qt.rgba(Services.Colors.outlineVariant.r, Services.Colors.outlineVariant.g, Services.Colors.outlineVariant.b, 0.35)
             border.width: 1
             opacity: win.owns ? 1 : 0
             scale: win.owns ? 1 : 0.96
@@ -112,6 +128,11 @@ Variants {
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 10
 
+                    Brand.Mark {
+                        markSize: 20
+                        glow: 0.3
+                    }
+
                     Text {
                         font.family: Services.Fonts.family
                         text: "Keybindings"
@@ -136,7 +157,7 @@ Variants {
                     radius: 7
                     color: Qt.rgba(Services.Colors.text.r, Services.Colors.text.g,
                                    Services.Colors.text.b, 0.08)
-                    border.color: Services.Colors.low
+                    border.color: Qt.rgba(Services.Colors.outlineVariant.r, Services.Colors.outlineVariant.g, Services.Colors.outlineVariant.b, 0.35)
                     border.width: 1
 
                     Text {
@@ -263,7 +284,7 @@ Variants {
                                                 color: Qt.rgba(Services.Colors.text.r,
                                                                Services.Colors.text.g,
                                                                Services.Colors.text.b, 0.08)
-                                                border.color: Services.Colors.low
+                                                border.color: Qt.rgba(Services.Colors.outlineVariant.r, Services.Colors.outlineVariant.g, Services.Colors.outlineVariant.b, 0.35)
                                                 border.width: 1
 
                                                 Text {

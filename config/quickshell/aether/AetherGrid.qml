@@ -1,5 +1,6 @@
 import QtQuick
 import "../services" as Services
+import "../widgets" as Widgets
 
 // The wallpaper grid shared by all three views: theme groups, the standalone
 // local library, and wallhaven results. It reads Aether.viewModel and knows
@@ -15,9 +16,21 @@ Item {
     property string emptyHint: "nothing here"
     property string loadingHint: "scanning ..."
 
-    readonly property int columns: Math.max(2, Math.floor(width / 236))
+    // Cards are sized by how wide ONE should be, not how many fit — the
+    // old 236 px target packed six narrow cards into the grid, which read
+    // as a contact sheet rather than as wallpaper. aether's own grid runs
+    // four to five big ones across, and its S/M/L corner button picks
+    // between three sizes.
+    readonly property int targetW: {
+        const lv = Services.Aether.gridSize
+        return lv === 1 ? 210 : lv === 2 ? 360 : 560
+    }
+    readonly property int columns: Math.max(1, Math.floor(width / targetW))
     readonly property int cellW: Math.max(160, Math.floor(width / columns))
-    readonly property int cellH: Math.round(cellW * 0.60) + 34
+    // the cell is the wallpaper plus a footer strip under it — the strip
+    // carries the resolution and the file size, exactly like aether's own
+    // wallhaven grid.
+    readonly property int cellH: Math.round(cellW * 0.60) + 30
 
     GridView {
         id: grid
@@ -79,9 +92,9 @@ Item {
                 border.color: cell.sel ? Services.Colors.accent
                     : Qt.rgba(Services.Colors.low.r, Services.Colors.low.g,
                               Services.Colors.low.b, hover.hovered ? 0.45 : 0.2)
-                Behavior on border.color { ColorAnimation { duration: 120 } }
+                Behavior on border.color { ColorAnimation { duration: Services.Motion.effectsFast; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.standardCurve } }
                 // Drop shadow for selected state; subtle elevation on hover
-                Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutQuad } }
+                Behavior on opacity { NumberAnimation { duration: Services.Motion.effectsFast; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.standardCurve } }
             }
 
             // Keep the selected card in view when it moves off-screen (arrow
@@ -98,134 +111,15 @@ Item {
                 anchors.fill: parent
                 anchors.margins: 7
 
-                Rectangle {
-                    anchors.fill: parent
-                    radius: 10
-                    // Surface elevation responds to hover and selection
-                    color: Qt.rgba(
-                        Services.Colors.surface.r + (cell.sel ? 0 : hover.hovered ? 2 : 0),
-                        Services.Colors.surface.g + (cell.sel ? 0 : hover.hovered ? 2 : 0),
-                        Services.Colors.surface.b + (cell.sel ? 0 : hover.hovered ? 2 : 0),
-                        1
-                    )
-                    border.width: cell.sel ? 2 : (hover.hovered ? 1.5 : 1)
-                    border.color: cell.sel ? Services.Colors.accent
-                        : Qt.rgba(Services.Colors.low.r, Services.Colors.low.g,
-                                  Services.Colors.low.b, hover.hovered ? 0.55 : 0.45)
-                    Behavior on border.color { ColorAnimation { duration: 120 } }
-                    clip: true
-
-                    Image {
-                        id: img
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        anchors.bottom: labelBar.top
-                        source: cell.it ? Services.Aether.fileUrl(cell.it.preview) : ""
-                        fillMode: Image.PreserveAspectCrop
-                        asynchronous: true
-                        // Cap the decode: these are 4–6 K wallpapers, and only
-                        // the size actually drawn should ever be in memory.
-                        sourceSize.width: cell.sel ? 640 : 360
-                    cache: true
-                    }
-                    // Subtle press feedback
-                    Behavior on color { ColorAnimation { duration: 80 } }
-
-                    // Position of this card in the loaded results, shown only
-                    // on the selected one: the footer's "n / m" is too far
-                    // from the grid to read while you are scrolling through
-                    // pages. Top-right, since the theme badge owns top-left.
-                    Rectangle {
-                        visible: cell.sel
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        anchors.margins: 8
-                        height: selT.implicitHeight + 8
-                        width: selT.implicitWidth + 14
-                        radius: 6
-                        // Pulsed background on selection
-                        color: Qt.rgba(0, 0, 0, cell.sel ? 0.85 : 0.72)
-                        border.width: 1
-                        border.color: Services.Colors.accent
-                        Behavior on color { NumberAnimation { duration: 200 } }
-                        Text {
-                            id: selT
-                            anchors.centerIn: parent
-                            text: (cell.index + 1) + " / " + Services.Aether.viewModel.length
-                            color: Services.Colors.accent
-                            font.family: Services.Fonts.family
-                            font.pixelSize: 11
-                            // Slight scale on selection
-                            transform: Scale {
-                                when: cell.sel
-                                from: 1
-                                to: 1.05
-                                easing.type: Easing.OutQuad
-                            }
-                        }
-                    }
-
-                    // Count for a group, theme badge for a wallpaper that
-                    // already lives in one — the two things you scan for.
-                    Rectangle {
-                        visible: cell.isGroup || (cell.it && cell.it.sub !== "")
-                        anchors.left: parent.left
-                        anchors.top: parent.top
-                        anchors.margins: 8
-                        height: badgeT.implicitHeight + 8
-                        width: badgeT.implicitWidth + 14
-                        radius: 6
-                        // Subtle pulse on group badges
-                        color: Qt.rgba(0, 0, 0, cell.isGroup || cell.it && cell.it.sub !== "" ? 0.62 : 0)
-                        Behavior on color { NumberAnimation { duration: 200 } }
-                        Text {
-                            id: badgeT
-                            anchors.centerIn: parent
-                            text: cell.isGroup ? cell.it.sub
-                                : "in " + cell.it.sub
-                            color: Services.Colors.text
-                            font.family: Services.Fonts.family
-                            font.pixelSize: 11
-                        }
-                    }
-
-                    Rectangle {
-                        id: labelBar
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.bottom: parent.bottom
-                        height: 30
-                        radius: 8
-                        // Elevated background on hover
-                        color: Qt.rgba(
-                            Services.Colors.surfaceAlt.r + (hover.hovered ? 3 : 0),
-                            Services.Colors.surfaceAlt.g + (hover.hovered ? 3 : 0),
-                            Services.Colors.surfaceAlt.b + (hover.hovered ? 3 : 0),
-                            1
-                        )
-                        Behavior on color { NumberAnimation { duration: 100; easing.type: Easing.OutQuad } }
-                        Text {
-                            font.family: Services.Fonts.family
-                            anchors.left: parent.left
-                            anchors.right: parent.right
-                            anchors.verticalCenter: parent.verticalCenter
-                            anchors.leftMargin: 9
-                            anchors.rightMargin: 9
-                            text: cell.it ? cell.it.title : ""
-                            color: Services.Colors.text
-                            font.pixelSize: 12
-                            elide: Text.ElideMiddle
-                        }
-                    }
-                }
-
+                // The card's own click handler sits UNDER the card, so the
+                // buttons inside the card (the hover action strip, "+ Extra",
+                // the heart) get the click first and the card itself only
+                // sees what they did not take.
                 HoverHandler { id: hover }
 
                 MouseArea {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
-                    pressedTemporary: true
                     // Pressed state provides immediate feedback; release returns to
                     // normal. A click only ever SELECTS — including a click on the
                     // card that is already selected. Acting used to need a
@@ -243,6 +137,328 @@ Item {
                     onDoubleClicked: {
                         if (!cell.it || cell.isGroup) return
                         Services.Aether.activate()
+                    }
+                }
+
+                Rectangle {
+                    anchors.fill: parent
+                    radius: 10
+                    // Surface elevation responds to hover and selection
+                    color: Qt.rgba(
+                        Services.Colors.surface.r + (cell.sel ? 0 : hover.hovered ? 2 : 0),
+                        Services.Colors.surface.g + (cell.sel ? 0 : hover.hovered ? 2 : 0),
+                        Services.Colors.surface.b + (cell.sel ? 0 : hover.hovered ? 2 : 0),
+                        1
+                    )
+                    border.width: cell.sel ? 2 : (hover.hovered ? 1.5 : 1)
+                    border.color: cell.sel ? Services.Colors.accent
+                        : Qt.rgba(Services.Colors.low.r, Services.Colors.low.g,
+                                  Services.Colors.low.b, hover.hovered ? 0.55 : 0.45)
+                    Behavior on border.color { ColorAnimation { duration: Services.Motion.effectsFast; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.standardCurve } }
+                    clip: true
+
+                    Image {
+                        id: img
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.bottom: labelBar.top
+                        source: cell.it ? Services.Aether.fileUrl(cell.it.preview) : ""
+                        fillMode: Image.PreserveAspectCrop
+                        asynchronous: true
+                        // Cap the decode: these are 4–6 K wallpapers, and only
+                        // the size actually drawn should ever be in memory.
+                        sourceSize.width: cell.sel ? 640 : 360
+                    cache: true
+                    }
+                    // Subtle press feedback
+                    Behavior on color { ColorAnimation { duration: Services.Motion.effectsFast; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.standardCurve } }
+
+                    // Position of this card in the loaded results. It used to
+                    // sit top-right, but the heart lives there now (aether's
+                    // own card carries the heart in the corner), so it
+                    // moves to the bottom-left of the image, above the
+                    // hover strip.
+                    Rectangle {
+                        visible: cell.sel
+                        anchors.left: parent.left
+                        anchors.bottom: parent.bottom
+                        anchors.bottomMargin: 6
+                        anchors.leftMargin: 6
+                        height: selT.implicitHeight + 6
+                        width: selT.implicitWidth + 12
+                        radius: 5
+                        // Pulsed background on selection
+                        color: Qt.rgba(Services.Colors.scrim.r, Services.Colors.scrim.g, Services.Colors.scrim.b, cell.sel ? 0.85 : 0.72)
+                        border.width: 1
+                        border.color: Services.Colors.accent
+                        Behavior on color { ColorAnimation { duration: Services.Motion.effects; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.standardCurve } }
+                        Text {
+                            id: selT
+                            anchors.centerIn: parent
+                            text: (cell.index + 1) + " / " + Services.Aether.viewModel.length
+                            color: Services.Colors.accent
+                            font.family: Services.Fonts.family
+                            font.pixelSize: 11
+                            // Slight scale on selection. Scale has no
+                            // easing property, so the easing lives on
+                            // xScale/yScale instead.
+                            transform: Scale {
+                                xScale: cell.sel ? 1.05 : 1
+                                yScale: cell.sel ? 1.05 : 1
+                                Behavior on xScale {
+                                    NumberAnimation { duration: Services.Motion.effectsFast; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.standardCurve }
+                                }
+                                Behavior on yScale {
+                                    NumberAnimation { duration: Services.Motion.effectsFast; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.standardCurve }
+                                }
+                            }
+                        }
+                    }
+
+                    // Count for a group. A wallpaper that already lives in a
+                    // theme says so in its footer instead — the corner
+                    // belongs to "+ Extra" now.
+                    Rectangle {
+                        visible: cell.isGroup
+                        anchors.left: parent.left
+                        anchors.top: parent.top
+                        anchors.margins: 8
+                        height: badgeT.implicitHeight + 8
+                        width: badgeT.implicitWidth + 14
+                        radius: 6
+                        // Subtle pulse on group badges
+                        color: Qt.rgba(Services.Colors.scrim.r, Services.Colors.scrim.g, Services.Colors.scrim.b, cell.isGroup ? 0.62 : 0)
+                        Behavior on color { ColorAnimation { duration: Services.Motion.effects; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.standardCurve } }
+                        Text {
+                            id: badgeT
+                            anchors.centerIn: parent
+                            text: cell.isGroup ? cell.it.sub : ""
+                            color: Services.Colors.text
+                            font.family: Services.Fonts.family
+                            font.pixelSize: 11
+                        }
+                    }
+
+                    // --- the hover action strip ------------------------------
+                    // aether's own card: on hover it grows a row of
+                    // actions over the bottom of the wallpaper — "Use" to
+                    // turn it into a theme, then set-as-wallpaper, open in
+                    // the editor and open externally.
+                    Item {
+                        id: hoverBar
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.bottom: labelBar.top
+                        anchors.margins: 6
+                        height: 38
+                        visible: hover.hovered && cell.it && !cell.isGroup
+                        opacity: hover.hovered && cell.it && !cell.isGroup ? 1 : 0
+                        Behavior on opacity {
+                            NumberAnimation { duration: Services.Motion.effectsFast; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.standardCurve }
+                        }
+
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: 6
+                            color: Qt.rgba(Services.Colors.scrim.r, Services.Colors.scrim.g, Services.Colors.scrim.b, 0.55)
+                        }
+
+                        Rectangle {
+                            id: useBtn
+                            anchors.left: parent.left
+                            anchors.bottom: parent.bottom
+                            anchors.bottomMargin: 4
+                            anchors.leftMargin: 4
+                            width: useT.implicitWidth + 22
+                            height: 30
+                            radius: 5
+                            color: Services.Colors.accent
+                            Text {
+                                id: useT
+                                anchors.centerIn: parent
+                                text: "Use →"
+                                color: Services.Colors.primaryText
+                                font.family: Services.Fonts.family
+                                font.pixelSize: 12
+                                font.bold: true
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    if (!cell.it) return
+                                    Services.Aether.select(cell.index)
+                                    Services.Aether.useSelected()
+                                }
+                            }
+                        }
+
+                        Row {
+                            anchors.right: parent.right
+                            anchors.rightMargin: 4
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 4
+                            Repeater {
+                                model: [
+                                    { glyph: "🖥", tip: "set as wallpaper" },
+                                    { glyph: "⛶", tip: "open in the editor" },
+                                    { glyph: "↗", tip: "open externally" }
+                                ]
+                                delegate: Rectangle {
+                                    required property var modelData
+                                    width: 30
+                                    height: 30
+                                    radius: 5
+                                    color: Qt.rgba(Services.Colors.scrim.r, Services.Colors.scrim.g, Services.Colors.scrim.b, 0.55)
+                                    border.width: 1
+                                    border.color: Qt.rgba(1, 1, 1, 0.2)
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: modelData.glyph
+                                        color: "#e6e6e6"
+                                        font.pixelSize: 13
+                                    }
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            if (!cell.it) return
+                                            Services.Aether.select(cell.index)
+                                            if (modelData.tip === "set as wallpaper")
+                                                Services.Aether.setWallpaper(cell.it)
+                                            else if (modelData.tip === "open in the editor")
+                                                Services.Aether.openEditor()
+                                            else
+                                                Services.Aether.openExternally(cell.it)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // --- "+ Extra" ----------------------------------------
+                    // the wallpaper joins a theme as an EXTRA background —
+                    // it never changes a colour. It only makes sense against
+                    // a theme: the one being added to, the one being
+                    // browsed, or the one the card already lives in.
+                    Rectangle {
+                        visible: cell.it && !cell.isGroup
+                                 && (Services.Aether.addTheme !== ""
+                                     || Services.Aether.groupOpen
+                                     || cell.it.sub !== "")
+                        anchors.left: parent.left
+                        anchors.top: parent.top
+                        anchors.margins: 8
+                        height: extraT.implicitHeight + 8
+                        width: extraT.implicitWidth + 16
+                        radius: 6
+                        color: Qt.rgba(Services.Colors.scrim.r, Services.Colors.scrim.g, Services.Colors.scrim.b, 0.62)
+                        border.width: 1
+                        border.color: Qt.rgba(1, 1, 1, 0.2)
+                        Text {
+                            id: extraT
+                            anchors.centerIn: parent
+                            text: "+ Extra"
+                            color: Services.Colors.text
+                            font.family: Services.Fonts.family
+                            font.pixelSize: 11
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                if (!cell.it) return
+                                Services.Aether.select(cell.index)
+                                Services.Aether.extraSelected()
+                            }
+                        }
+                    }
+
+                    // --- the heart ----------------------------------------
+                    Rectangle {
+                        visible: cell.it && !cell.isGroup
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.margins: 8
+                        width: 30
+                        height: 30
+                        radius: 6
+                        color: Qt.rgba(Services.Colors.scrim.r, Services.Colors.scrim.g, Services.Colors.scrim.b, 0.55)
+                        border.width: 1
+                        border.color: Services.Aether.isFavorite(cell.it.path)
+                            ? Services.Colors.accent
+                            : Qt.rgba(1, 1, 1, 0.2)
+                        Behavior on border.color { ColorAnimation { duration: Services.Motion.effectsFast; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.standardCurve } }
+                        Widgets.MaterialIconSymbol {
+                            anchors.centerIn: parent
+                            content: Services.Aether.isFavorite(cell.it.path) ? "favorite" : "favorite_border"
+                            fill: Services.Aether.isFavorite(cell.it.path) ? 1 : 0
+                            customColor: Services.Aether.isFavorite(cell.it.path)
+                                ? Services.Colors.accent : Services.Colors.text
+                            iconSize: 17
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                if (!cell.it) return
+                                Services.Aether.select(cell.index)
+                                Services.Aether.toggleFavorite(cell.it.path)
+                            }
+                        }
+                    }
+
+                    // --- the footer ----------------------------------------
+                    // "3840 × 2160" on the left, "1.7 MB" on the right —
+                    // aether's own card footer.
+                    Rectangle {
+                        id: labelBar
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        height: 26
+                        radius: 8
+                        // Elevated background on hover
+                        color: Qt.rgba(
+                            Services.Colors.surfaceAlt.r + (hover.hovered ? 3 : 0),
+                            Services.Colors.surfaceAlt.g + (hover.hovered ? 3 : 0),
+                            Services.Colors.surfaceAlt.b + (hover.hovered ? 3 : 0),
+                            1
+                        )
+                        Behavior on color { ColorAnimation { duration: Services.Motion.effectsFast; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.standardCurve } }
+
+                        Text {
+                            font.family: Services.Fonts.family
+                            anchors.left: parent.left
+                            anchors.leftMargin: 9
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: parent.width * 0.62
+                            text: {
+                                if (!cell.it) return ""
+                                if (cell.isGroup) return cell.it.title
+                                const res = cell.it.resolution || ""
+                                if (res !== "") return res.replace("x", " × ")
+                                return cell.it.title
+                            }
+                            color: Services.Colors.text
+                            font.pixelSize: 11
+                            elide: Text.ElideRight
+                        }
+
+                        Text {
+                            font.family: Services.Fonts.family
+                            anchors.right: parent.right
+                            anchors.rightMargin: 9
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: {
+                                if (!cell.it || cell.isGroup) return ""
+                                return Services.Aether.humanSize(cell.it.fileSize)
+                            }
+                            color: Services.Colors.textMuted
+                            font.pixelSize: 11
+                        }
                     }
                 }
             }
@@ -386,7 +602,7 @@ Item {
         height: pillT.implicitHeight + 10
         width: pillT.implicitWidth + 20
         radius: 7
-        color: Qt.rgba(0, 0, 0, 0.62)
+        color: Qt.rgba(Services.Colors.scrim.r, Services.Colors.scrim.g, Services.Colors.scrim.b, 0.62)
         border.width: 1
         border.color: Qt.rgba(Services.Colors.low.r, Services.Colors.low.g,
                               Services.Colors.low.b, 0.55)

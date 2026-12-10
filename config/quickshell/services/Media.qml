@@ -83,6 +83,17 @@ Singleton {
         return "󰎆"   // generic music-note fallback for anything unrecognized
     }
 
+    // Material Symbols twin of appIcon above — same sniffing, ligature
+    // names for MaterialIconSymbol consumers (media card redesign).
+    readonly property string appIconName: {
+        if (!hasPlayer) return "music_note"
+        const key = ((activePlayer.desktopEntry || "") + " "
+                    + (activePlayer.identity || "")).toLowerCase()
+        if (key.includes("spotify")) return "headphones"
+        if (key.includes("firefox") || key.includes("chrome")) return "language"
+        return "music_note"
+    }
+
     // position/length feed the card's progress rail. MPRIS position
     // doesn't push change notifications (the spec excludes it from
     // PropertiesChanged), so while the card is open AND playing the
@@ -94,11 +105,42 @@ Singleton {
     readonly property real position: hasPlayer ? activePlayer.position : 0
     readonly property real length: hasPlayer ? activePlayer.length : 0
 
+    // Live-stream detection for the progress rail: CLIAMP-style players
+    // report length == position for radio/live streams (both grow
+    // together), which pins frac at 1.0 forever — a determinate bar
+    // then reads as a flat full rail and its wave amplitude ramps to
+    // zero. Two consecutive playing ticks with position >= length-1
+    // on the same track mark it live-like; the card swaps to the
+    // indeterminate sweep + LIVE tag. A real track only sits there
+    // for its final second before stopping/advancing, so the 2-tick
+    // bar keeps normal endings determinate.
+    property bool liveLike: false
+    property int _endTicks: 0
+    property string _trackKey: ""
+
     Timer {
         running: root.open && root.playing
         repeat: true
         interval: 1000
-        onTriggered: if (root.hasPlayer) root.activePlayer.positionChanged()
+        onTriggered: {
+            if (!root.hasPlayer) {
+                root.liveLike = false
+                root._endTicks = 0
+                return
+            }
+            const key = root.activePlayer.trackTitle || ""
+            if (key !== root._trackKey) {
+                root._trackKey = key
+                root._endTicks = 0
+                root.liveLike = false
+            }
+            if (root.length > 0 && root.position >= root.length - 1)
+                root._endTicks++
+            else
+                root._endTicks = 0
+            root.liveLike = root._endTicks >= 2
+            root.activePlayer.positionChanged()
+        }
     }
 
     function formatTime(seconds){
@@ -126,6 +168,23 @@ Singleton {
     function seek(frac) {
         if (!hasPlayer || !activePlayer.canSeek || length <= 0) return
         activePlayer.position = Math.max(0, Math.min(length, frac * length))
+    }
+
+    // shuffle / loop passthroughs (same API the widgets kit's
+    // ServiceMusic adapter drives) — loopState is MprisLoopStatus as
+    // a number: 0 none, 1 track, 2 playlist
+    readonly property bool shuffleSupported:
+        hasPlayer && activePlayer.shuffleSupported && activePlayer.canControl
+    readonly property bool hasShuffle: hasPlayer && activePlayer.shuffle
+    function toggleShuffle() {
+        if (shuffleSupported) activePlayer.shuffle = !activePlayer.shuffle
+    }
+    readonly property bool loopSupported:
+        hasPlayer && activePlayer.loopSupported && activePlayer.canControl
+    readonly property int loopState: hasPlayer ? activePlayer.loopState : 0
+    function cycleLoop() {
+        if (!loopSupported) return
+        activePlayer.loopState = loopState === 0 ? 2 : loopState === 2 ? 1 : 0
     }
 
     // same IPC signature the old Bar.qml hook exposed — binds/scripts keep

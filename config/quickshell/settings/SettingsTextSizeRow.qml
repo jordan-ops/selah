@@ -132,7 +132,7 @@ Item {
     // Before the gsettings read lands, the control zone stays invisible
     // (layout is reserved, so nothing shifts when it appears)
     opacity: root.ready ? 1 : 0
-    Behavior on opacity { NumberAnimation { duration: 120 } }
+    Behavior on opacity { NumberAnimation { duration: Services.Motion.effectsFast } }
 
     // THE PREVIEW — the row's own sample line tracks the dragged value
     // instantly (real writes stay release-only), so moving the slider has

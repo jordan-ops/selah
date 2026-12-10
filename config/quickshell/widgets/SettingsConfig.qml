@@ -180,9 +180,10 @@ Singleton {
     readonly property var general: ({
         // live: follows set-font.sh / Settings ▸ Fonts with no rewire
         get defaultFont() { return Services.Fonts.family },
-        get displayFont() { return Services.Fonts.family },
         get fontScale() { return "normal" },
-        get fontWeight() { return "extrabold" },
+        // Nebula's Appearance defaults: medium (500) ink, Titan One display
+        get fontWeight() { return "medium" },
+        get displayFont() { return "Titan One" },
         get motionScheme() { return "expressive" },
         // Background.qml owns desktop ripples — the widget layer keeps its
         // own MouseArea disabled (upstream default is the same, false)

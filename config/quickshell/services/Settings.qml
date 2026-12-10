@@ -64,12 +64,7 @@ Singleton {
         "launcher.fav": [],
         // launcher display: false = list (default), true = icon grid
         // qs ipc call settings set launcher.gridMode true
-        "launcher.gridMode": false,
-        // minimal pill: when true the resting bar collapses to a tiny
-        // capsule that shows ONLY the clock — no workspaces, tray, media,
-        // battery, or activity chips. 30px tall.
-        // qs ipc call settings set minimalPill true
-        "minimalPill": false
+        "launcher.gridMode": false
     })
 
     // typed accessor for keys the shell binds on — one line per new key
@@ -95,9 +90,13 @@ Singleton {
     // launcher grid view instead of list
     readonly property bool launcherGridMode:
         values["launcher.gridMode"] === true || values["launcher.gridMode"] === "true"
-    // minimal pill mode — clock-only resting bar
-    readonly property bool minimalPill:
-        values["minimalPill"] === true || values["minimalPill"] === "true"
+    // minimal pill mode — clock-only resting bar. The Rest style picker
+    // (Bar ▸ Display) is the ONE source of truth: the old `minimalPill`
+    // key from the first cut of this feature was kept in settings.json
+    // even after the toggle left the UI, and a stale true there forced
+    // the clock-only layout no matter which Rest style was picked — the
+    // picker worked, its effect never showed. The key is dead now.
+    readonly property bool minimalPill: barRestStyle === "minimal"
     // the capsule's alert chime (Bar.qml) — off means the flash still
     // happens, just silently
     readonly property bool effectsTone:

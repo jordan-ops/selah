@@ -5,6 +5,7 @@ import Quickshell.Hyprland
 import Quickshell.Wayland
 import Quickshell.Widgets
 import "./services" as Services
+import "./widgets" as Widgets
 
 // The stash strip — adapted from Nebula's TuckTabs (GPL-3.0): a right-edge
 // column of tabs, one per window parked on special:tuck. Rendered on every
@@ -85,7 +86,7 @@ Variants {
                     bottomLeftRadius: 14
                     color: tab.hot ? Services.Colors.surfaceAlt : Services.Colors.surface
                     border.width: 1
-                    border.color: Services.Colors.low
+                    border.color: Qt.rgba(Services.Colors.outlineVariant.r, Services.Colors.outlineVariant.g, Services.Colors.outlineVariant.b, 0.35)
                     Behavior on width {
                         SpringAnimation {
                             spring: Services.Motion.spatialFastSpring
@@ -165,7 +166,7 @@ Variants {
             radius: 20
             color: Services.Colors.surface
             border.width: 1
-            border.color: Services.Colors.low
+            border.color: Qt.rgba(Services.Colors.outlineVariant.r, Services.Colors.outlineVariant.g, Services.Colors.outlineVariant.b, 0.35)
 
             HoverHandler {
                 id: cardHover
@@ -240,19 +241,18 @@ Variants {
                         Row {
                             anchors.centerIn: parent
                             spacing: 5
-                            Text {
+                            Widgets.MaterialIconSymbol {
                                 anchors.verticalCenter: parent.verticalCenter
-                                font.family: Services.Fonts.family
-                                font.pixelSize: 14
-                                color: Services.Colors.background
-                                text: "←"
+                                content: "arrow_back"
+                                iconSize: 17
+                                customColor: Services.Colors.primaryText
                             }
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
                                 font.family: Services.Fonts.family
                                 font.pixelSize: 12
                                 font.bold: true
-                                color: Services.Colors.background
+                                color: Services.Colors.primaryText
                                 text: "Bring back"
                             }
                         }
@@ -274,12 +274,11 @@ Variants {
                         radius: 12
                         color: closeArea.containsMouse
                              ? Services.Colors.surfaceAlt : Services.Colors.surface
-                        Text {
+                        Widgets.MaterialIconSymbol {
                             anchors.centerIn: parent
-                            font.family: Services.Fonts.family
-                            font.pixelSize: 14
-                            color: Services.Colors.textMuted
-                            text: "✕"
+                            content: "close"
+                            iconSize: 17
+                            customColor: Services.Colors.textMuted
                         }
                         MouseArea {
                             id: closeArea

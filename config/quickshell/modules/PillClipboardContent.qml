@@ -1,5 +1,6 @@
 import QtQuick
 import "../services" as Services
+import "../widgets" as Widgets
 
 // Clipboard history panel — the launcher's shape (search row + list
 // capped at 6 rows so the pill stays bounded), living in the pill's
@@ -73,11 +74,10 @@ Item {
             height: 30
             spacing: 8
 
-            Text {
-                font.family: Services.Fonts.family
-                text: "󰍉"
-                color: Services.Colors.text
-                font.pixelSize: 15
+            Widgets.MaterialIconSymbol {
+                content: "search"
+                iconSize: 18
+                customColor: Services.Colors.text
                 anchors.verticalCenter: parent.verticalCenter
             }
 
@@ -221,14 +221,13 @@ Item {
                         font.pixelSize: 10
                     }
 
-                    Text {
-                        font.family: Services.Fonts.family
+                    Widgets.MaterialIconSymbol {
                         width: 14
                         anchors.verticalCenter: parent.verticalCenter
                         horizontalAlignment: Text.AlignHCenter
-                        text: "×"
-                        color: Services.Colors.textMuted
-                        font.pixelSize: 13
+                        content: "close"
+                        customColor: Services.Colors.textMuted
+                        iconSize: 14
                         opacity: hot.containsMouse || del.containsMouse ? 1 : 0
                         Behavior on opacity {
                             NumberAnimation { duration: Services.Motion.effectsFast }

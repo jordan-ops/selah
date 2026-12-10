@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import "./services" as Services
+import "./brand" as Brand
 
 // "A new version is ready" dialog — the deploy counterpart of
 // UpdatesPopup (which lists pending PACKAGES). Services.Updates decides
@@ -50,7 +51,7 @@ Variants {
         // purely visual dim — the mask keeps it input-transparent
         Rectangle {
             anchors.fill: parent
-            color: Qt.rgba(0, 0, 0, 0.45)
+            color: Qt.rgba(Services.Colors.scrim.r, Services.Colors.scrim.g, Services.Colors.scrim.b, 0.45)
         }
 
         Rectangle {
@@ -60,7 +61,7 @@ Variants {
             anchors.centerIn: parent
             radius: 18
             color: win.bg
-            border.color: Services.Colors.low
+            border.color: Qt.rgba(Services.Colors.outlineVariant.r, Services.Colors.outlineVariant.g, Services.Colors.outlineVariant.b, 0.35)
             border.width: 1
 
             opacity: win.owns ? 1 : 0
@@ -88,6 +89,12 @@ Variants {
                 anchors.top: parent.top
                 anchors.margins: 20
                 spacing: 8
+
+                Brand.Mark {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    markSize: 34
+                    glow: 0.35
+                }
 
                 Text {
                     width: parent.width

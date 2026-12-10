@@ -30,7 +30,7 @@ Item {
         radius: 26
         color: Services.Colors.panel
         border.width: 1
-        border.color: Services.Colors.low
+        border.color: Qt.rgba(Services.Colors.outlineVariant.r, Services.Colors.outlineVariant.g, Services.Colors.outlineVariant.b, 0.35)
 
         Column {
             id: content
@@ -71,7 +71,7 @@ Item {
                         ? style.lock.userName.charAt(0).toUpperCase() : "?"
                     font.pixelSize: 26
                     font.weight: Font.Bold
-                    color: Services.Colors.background
+                    color: Services.Colors.primaryText
                 }
             }
 

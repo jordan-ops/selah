@@ -53,12 +53,14 @@ ShellRoot{
     TuckTabs{}         // stash strip on the screen edge — qs ipc call tuck tuck (SUPER+T)
     LockScreen{}
     FlipClock{}      // flip clock screensaver — idle / `qs ipc call screensaver launch` (style: flip)
-    AetherPicker{}   // aether wallpaper/palette overlay — qs ipc call aether toggle
     RepoUpdatePopup{}   // "a new deploy is ready" dialog — qs ipc call updates status
     // ThemeFlip disabled: its fullscreen frozen-frame overlay read as a blank
     // panel during switches. File kept for reference; re-add here to restore.
     CheatSheet{}     // keybinding cheat sheet — qs ipc call cheatsheet toggle (SUPER + /)
     Overview{}       // layout overview / floor-plan — qs ipc call overview toggle (SUPER + TAB)
+    Carousel{}       // 3D carousel switcher — qs ipc call carousel toggle (SUPER + SHIFT + TAB)
+    AetherPicker{}   // aether theme generator — qs ipc call aether toggle
+    QrcodePopup{}    // Wi-Fi join QR — qs ipc call qrcode toggle
     // Polkit prompt merged into the bar (pill "polkit" mode in Bar.qml,
     // like the launcher) — PolkitDialog.qml deprecated, kept as reference.
     // MediaBar{}

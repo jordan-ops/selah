@@ -42,27 +42,6 @@ Variants {
             return path !== "" ? "file://" + path : ""
         }
 
-        // swipe transition — a thin rect sweeps across the screen,
-        // animating from left to right over the crossfade duration.
-        // it uses the new theme's accent color so the effect is visible
-        // even before the wallpaper fully resolves.
-        Rectangle {
-            id: swipeRect
-            anchors.fill: parent
-            anchors.topMargin: 0
-            anchors.bottomMargin: 0
-            width: 6
-            color: Services.Colors.accent
-            Behavior on x {
-                NumberAnimation {
-                    duration: Motion.medium3
-                    easing.type: Easing.BezierSpline
-                    easing.bezierCurve: Motion.standardCurve
-                    from: -width
-                    to: parent.width
-                }
-            }
-        }
         Image {
             id: baseImage
             anchors.fill: parent
@@ -131,6 +110,48 @@ Variants {
             }
             readonly property var source: baseImage
             fragmentShader: Qt.resolvedUrl("shaders/ripple.frag.qsb")
+        }
+
+        // Wallpaper-change swipe — a thin accent bar sweeps left→right
+        // over the crossfade, so a theme/wallpaper switch reads as one
+        // directional move instead of a fade. Declared AFTER both images
+        // (and the ripple shader) so it paints on top; it has NO anchors
+        // other than y/height — anchors.fill would lock x and kill the
+        // sweep. Driven imperatively from Wallpapers.currentChanged
+        // (previous !== "" gate skips the first-run bootstrap) over
+        // Motion.medium3, the same duration the crossfade runs.
+        Rectangle {
+            id: swipeRect
+            width: 6
+            height: parent.height
+            y: 0
+            x: -width
+            visible: opacity > 0.001
+            opacity: 0
+            color: Services.Colors.accent
+        }
+
+        NumberAnimation {
+            id: swipeAnim
+            target: swipeRect
+            property: "x"
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Services.Motion.standardCurve
+            onStopped: swipeRect.opacity = 0
+        }
+
+        Connections {
+            target: Services.Wallpapers
+            function onCurrentChanged() {
+                if (Services.Wallpapers.previous === "" || !Services.Motion.motionOn)
+                    return
+                swipeAnim.stop()
+                swipeAnim.from = -swipeRect.width
+                swipeAnim.to = bgWindow.width
+                swipeAnim.duration = Services.Motion.medium3
+                swipeRect.opacity = 0.9
+                swipeAnim.start()
+            }
         }
 
         // every left-click (and drag) on the bare desktop becomes a

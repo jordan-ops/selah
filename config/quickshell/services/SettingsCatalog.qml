@@ -9,7 +9,13 @@ pragma Singleton
 //   type:  switch    -> bool key in services/Settings; pill + On/Off text
 //          choice    -> options[]; source "settings" (default) or "themes"
 //          action    -> command[] argv, run via qs ipc (same paths the
-//                        hypr binds use — one transport, no second path)
+//                        hypr binds use — one transport, no second path).
+//                        passchange: true opens the in-shell password
+//                        dialog instead of running a command (passwd
+//                        needs a TTY and quickshell's PamContext only
+//                        links pam_authenticate — no pam_chauthtok — so
+//                        the change itself goes out through pkexec
+//                        chpasswd with the new password on stdin)
 //          info      -> read-only value; source may be dynamic
 //          slider    -> hyprKey + min/max/step[/scale/suffix]; live read
 //                        via hyprctl getoption, commit via hyprEval.
@@ -203,14 +209,8 @@ Singleton {
         "id": "widgets",
         "name": "Widgets"
     }, {
-        "id": "animations",
-        "name": "Animations"
-    }, {
         "id": "bindings",
-        "name": "Keybinding editor"
-    }, {
-        "id": "compose",
-        "name": "Compose keys"
+        "name": "Keybinds"
     }, {
         "id": "pointer",
         "name": "Mouse & Touchpad"
@@ -221,27 +221,29 @@ Singleton {
         "id": "network",
         "name": "Network"
     }, {
-        "id": "bluetooth",
-        "name": "Bluetooth"
-    }, {
         "id": "power",
         "name": "Power"
     }, {
         "id": "lock",
-        "name": "Lock screen"
+        "name": "Lock & Security"
     }, {
         "id": "defaults",
-        "name": "Default apps"
-    }, {
-        "id": "nvim",
-        "name": "Neovim"
-    }, {
-        "id": "updates",
-        "name": "Updates"
+        "name": "Apps"
     }, {
         "id": "about",
         "name": "About"
     }]
+
+    // Sidebar grouping (Nebula-style) — reduces the flat page list into
+    // labeled sections. Page IDs are unchanged so deep-links/launcher
+    // navigation keep working.
+    readonly property var groups: [
+        { "label": "Look",     "icon": "󰏘", "pages": ["appearance", "display", "widgets"] },
+        { "label": "Input",    "icon": "󰌌", "pages": ["bindings", "pointer"] },
+        { "label": "System",   "icon": "󰒓", "pages": ["audio", "network", "power"] },
+        { "label": "Personal", "icon": "󰀄", "pages": ["lock", "defaults"] },
+        { "label": "About",    "icon": "󰋽", "pages": ["about"] }
+    ]
     // What a search index offers: `entries` minus the section headings,
     // which are page chrome rather than settings. The settings window's
     // sidebar search AND the launcher's ">" catalog both read this, so a
@@ -549,15 +551,25 @@ Singleton {
         "description": "Search, add, remove, disable · writes ~/.config/hypr/binds.lua + reload",
         "keywords": "binding add keys shortcut chord command clash search remove disable turn off unbind binds lua"
     }, {
+        "id": "secCompose",
+        "page": "bindings",
+        "type": "section",
+        "label": "Compose keys"
+    }, {
         "id": "cmpEditor",
-        "page": "compose",
+        "page": "bindings",
         "type": "xcompose",
         "label": "Compose sequences",
         "description": "Add or remove ~/.XCompose entries · applies to newly opened apps",
         "keywords": "compose sequence add remove xcompose multi_key dead key list"
     }, {
+        "id": "secAnimations",
+        "page": "appearance",
+        "type": "section",
+        "label": "Animations"
+    }, {
         "id": "animCard",
-        "page": "animations",
+        "page": "appearance",
         "type": "animcard",
         "hyprKey": "animations:enabled",
         "persistKey": "hypr.animationsEnabled",
@@ -566,7 +578,7 @@ Singleton {
         "keywords": "animation motion speed spring bounce tween quickshell shell hyprland compositor window workspace global enable disable slow fast reduce"
     }, {
         "id": "fxRipple",
-        "page": "animations",
+        "page": "appearance",
         "type": "switch",
         "default": false,
         "key": "effects.ripple",
@@ -575,7 +587,7 @@ Singleton {
         "keywords": "ripple click ring effect decoration desktop water pulse shell"
     }, {
         "id": "fxTone",
-        "page": "animations",
+        "page": "appearance",
         "type": "switch",
         "default": false,
         "key": "effects.tone",
@@ -832,6 +844,12 @@ Singleton {
         "keywords": "audio input device source default microphone headset"
     },
     {
+        "id": "secNetwork",
+        "page": "network",
+        "type": "section",
+        "label": "Network"
+    },
+    {
         "id": "netWifi",
         "page": "network",
         "type": "cmdswitch",
@@ -859,14 +877,19 @@ Singleton {
         "id": "netQr",
         "page": "network",
         "type": "action",
-        "command": ["foot", "-e", "bash", "-c", Quickshell.shellDir + "/scripts/wifi-qr.sh; echo; read -p 'Press Enter to close' "],
+        "qrcode": true,
         "verb": "Show…",
         "label": "Wi-Fi QR code",
-        "description": "Scan to join — the active network as a terminal code · shows the password on screen",
+        "description": "Scan to join — the active network as a floating code · draws natively, nothing on screen but the code and the name",
         "keywords": "wifi qr code share join network scan"
     }, {
+        "id": "secBluetooth",
+        "page": "network",
+        "type": "section",
+        "label": "Bluetooth"
+    }, {
         "id": "btPower",
-        "page": "bluetooth",
+        "page": "network",
         "type": "cmdswitch",
         "readCommand": ["bash", "-c", "bluetoothctl show 2>/dev/null"],
         "readTrue": "Powered: yes",
@@ -876,7 +899,7 @@ Singleton {
         "keywords": "bluetooth adapter power on off bluez toggle"
     }, {
         "id": "btDevices",
-        "page": "bluetooth",
+        "page": "network",
         "type": "btlist",
         "label": "Devices (connected / paired / nearby)",
         "description": "Pair, connect, trust, forget with battery — live BlueZ discovery while shown",
@@ -927,7 +950,7 @@ Singleton {
             "label": "Card",
             "value": "card"
         }, {
-            "label": "Minimal",
+            "label": "Stacked",
             "value": "minimal"
         }, {
             "label": "Magazine",
@@ -938,7 +961,7 @@ Singleton {
         }],
         "label": "Lock screen style",
         "description": "The layout shown while locked · the card previews the real one",
-        "keywords": "lock screen style layout look design version classic card minimal magazine clock giant time widget quickshell"
+        "keywords": "lock screen style layout look design version classic card stacked blob giant digits magazine clock widget quickshell"
     }, {
         "id": "lkNow",
         "page": "lock",
@@ -1228,8 +1251,13 @@ Singleton {
         "description": "odp · ppt · pptx",
         "keywords": "default presentation powerpoint slides impress odp pptx keynote"
     }, {
+        "id": "secUpdates",
+        "page": "about",
+        "type": "section",
+        "label": "Updates"
+    }, {
         "id": "upDesktop",
-        "page": "updates",
+        "page": "about",
         "type": "info",
         "source": "repoupdate",
         "label": "Desktop (selah)",
@@ -1237,7 +1265,7 @@ Singleton {
         "keywords": "update desktop selah github repo deploy pull version sync"
     }, {
         "id": "upPackages",
-        "page": "updates",
+        "page": "about",
         "type": "info",
         "source": "pkgupdates",
         "label": "System packages",
@@ -1245,7 +1273,7 @@ Singleton {
         "keywords": "update packages pacman aur yay system pending versions"
     }, {
         "id": "upCheck",
-        "page": "updates",
+        "page": "about",
         "type": "action",
         "command": ["qs", "ipc", "call", "updates", "check"],
         "verb": "Check now",
@@ -1254,7 +1282,7 @@ Singleton {
         "keywords": "check refresh now search sync update lookup"
     }, {
         "id": "upApply",
-        "page": "updates",
+        "page": "about",
         "type": "action",
         "command": ["qs", "ipc", "call", "updates", "apply"],
         "verb": "Update",
@@ -1263,7 +1291,7 @@ Singleton {
         "keywords": "update desktop pull git apply upgrade selah fresh new"
     }, {
         "id": "upUpgrade",
-        "page": "updates",
+        "page": "about",
         "type": "action",
         "command": ["qs", "ipc", "call", "updates", "upgrade"],
         "verb": "Update all",
@@ -1271,8 +1299,13 @@ Singleton {
         "description": "yay -Syu in a terminal (asks for your password)",
         "keywords": "upgrade packages system yay syu terminal update all"
     }, {
+        "id": "secNvim",
+        "page": "defaults",
+        "type": "section",
+        "label": "Neovim"
+    }, {
         "id": "nvmNumber",
-        "page": "nvim",
+        "page": "defaults",
         "type": "switch",
         "default": false,
         "key": "nvim.number",
@@ -1281,7 +1314,7 @@ Singleton {
         "keywords": "nvim vim line numbers gutter number"
     }, {
         "id": "nvmRelNumber",
-        "page": "nvim",
+        "page": "defaults",
         "type": "switch",
         "default": false,
         "key": "nvim.relativeNumber",
@@ -1290,7 +1323,7 @@ Singleton {
         "keywords": "nvim vim relative line numbers gutter"
     }, {
         "id": "nvmSign",
-        "page": "nvim",
+        "page": "defaults",
         "type": "buttons",
         "default": "yes",
         "options": [{
@@ -1311,7 +1344,7 @@ Singleton {
         "keywords": "nvim vim sign column always auto never git diagnostics"
     }, {
         "id": "nvmWrap",
-        "page": "nvim",
+        "page": "defaults",
         "type": "switch",
         "default": false,
         "key": "nvim.wrap",
@@ -1320,7 +1353,7 @@ Singleton {
         "keywords": "nvim vim wrap long lines textwidth switch"
     }, {
         "id": "nvmCursorLine",
-        "page": "nvim",
+        "page": "defaults",
         "type": "switch",
         "default": false,
         "key": "nvim.cursorLine",
@@ -1329,7 +1362,7 @@ Singleton {
         "keywords": "nvim vim cursor line highlight current switch"
     }, {
         "id": "nvmColorColumn",
-        "page": "nvim",
+        "page": "defaults",
         "type": "info",
         "value": "—",
         "label": "Column guide (not wired)",
@@ -1337,7 +1370,7 @@ Singleton {
         "keywords": "nvim vim colorcolumn column guide ruler text"
     }, {
         "id": "nvmScrolloff",
-        "page": "nvim",
+        "page": "defaults",
         "type": "info",
         "value": "0",
         "label": "Keep visible above and below (not wired)",
@@ -1345,7 +1378,7 @@ Singleton {
         "keywords": "nvim vim scrolloff context lines number"
     }, {
         "id": "nvmSpell",
-        "page": "nvim",
+        "page": "defaults",
         "type": "switch",
         "default": false,
         "key": "nvim.spell",
@@ -1354,7 +1387,7 @@ Singleton {
         "keywords": "nvim vim spell spellcheck grammar switch"
     }, {
         "id": "nvmExpandTab",
-        "page": "nvim",
+        "page": "defaults",
         "type": "switch",
         "default": false,
         "key": "nvim.expandTab",
@@ -1363,7 +1396,7 @@ Singleton {
         "keywords": "nvim vim expandtab spaces tabs indent switch"
     }, {
         "id": "nvmShiftwidth",
-        "page": "nvim",
+        "page": "defaults",
         "type": "info",
         "value": "2",
         "label": "Indent width (not wired)",
@@ -1371,7 +1404,7 @@ Singleton {
         "keywords": "nvim vim shiftwidth indent spaces number"
     }, {
         "id": "nvmTabstop",
-        "page": "nvim",
+        "page": "defaults",
         "type": "info",
         "value": "2",
         "label": "Tab width (not wired)",
@@ -1953,6 +1986,56 @@ Singleton {
         "label": "Fill number",
         "description": "One big metric, pick which",
         "keywords": "system fill number big metric single"
+    }, {
+        "id": "secSecurity",
+        "page": "lock",
+        "type": "section",
+        "label": "Security & accounts"
+    }, {
+        "id": "secAcct",
+        "page": "lock",
+        "type": "section",
+        "label": "Your account"
+    }, {
+        "id": "secAcctCard",
+        "page": "lock",
+        "type": "accountcard",
+        "label": "Signed in as",
+        "description": "Username, user ID, group membership, login shell and last sign-in — read live from the account database",
+        "keywords": "account user identity uid gid groups shell login signed in whoami lastlog"
+    }, {
+        "id": "secPwChange",
+        "page": "lock",
+        "type": "action",
+        "passchange": true,
+        "verb": "Change…",
+        "label": "Login password",
+        "description": "Sets a new password for your account — confirmed through polkit, which asks for your current one first",
+        "keywords": "password change login secret credential passwd chpasswd polkit"
+    }, {
+        "id": "secFp",
+        "page": "lock",
+        "type": "section",
+        "label": "Fingerprint"
+    }, {
+        "id": "secFpCard",
+        "page": "lock",
+        "type": "fpcard",
+        "label": "Fingerprint reader",
+        "description": "Enroll, review and remove fingerprints — swipe-and-lift coaching shown per stage, and the list refreshes the moment enrollment lands",
+        "keywords": "fingerprint finger reader enroll biometric swipe fprintd vfs5011 print add remove"
+    }, {
+        "id": "secUsers",
+        "page": "lock",
+        "type": "section",
+        "label": "User accounts"
+    }, {
+        "id": "secUsersCard",
+        "page": "lock",
+        "type": "userlist",
+        "label": "Local accounts",
+        "description": "Every human account on this machine — add, delete, grant or drop admin rights, switch the login shell, or lock an account out",
+        "keywords": "users accounts add delete admin wheel sudo shell lock unlock useradd userdel usermod nologin"
     }]
 
     // ————————————— hyprland option helpers —————————————

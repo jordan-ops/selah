@@ -2,6 +2,7 @@ import Quickshell
 import Quickshell.Io
 import QtQuick
 import "../services" as Services
+import "../widgets" as Widgets
 
 // M3 Expressive CENTER-ALIGNED HERO carousel
 // (https://m3.material.io/components/carousel/guidelines): one large
@@ -149,6 +150,7 @@ Item {
 
                             property var themeData: ({})
 
+                            color: Services.Colors.surfaceContainer
                             // the hero<->rect morph: portrait crop on the
                             // smalls (cover scales by height, slicing the
                             // screen shot down its middle), full frame on
@@ -198,16 +200,22 @@ Item {
                                     Rectangle {
                                         width: stripes.width / 4
                                         height: stripes.height
+                                        // Nebula port: neutral placeholder role
+                                        // (was a hardcoded #888888)
                                         color: {
                                             const md3 = swatch.themeData.md3
-                                            return (md3 && md3[modelData]) || "#888888"
+                                            return (md3 && md3[modelData])
+                                                || Services.Colors.outlineVariant
                                         }
                                     }
                                 }
                             }
 
                             FileView {
-                                path: Quickshell.env("HOME") + "/.config/themes/" + modelData + "/quickshell/colors.json"
+                                // Only parse colors.json when no preview or wallpaper image exists for fallback stripes
+                                path: (!Services.Themes.previewOf[modelData] && !Services.Themes.wallpaperOf[modelData])
+                                    ? Quickshell.env("HOME") + "/.config/themes/" + modelData + "/quickshell/colors.json"
+                                    : ""
                                 onLoaded: {
                                     try {
                                         swatch.themeData = JSON.parse(text())
@@ -217,8 +225,24 @@ Item {
                                 }
                             }
 
-                            MouseArea {
+                            Rectangle {
                                 anchors.fill: parent
+                                color: Services.Colors.text
+                                opacity: themeMa.pressed ? 0.14 : (themeMa.containsMouse ? 0.08 : 0)
+                                Behavior on opacity {
+                                    NumberAnimation {
+                                        duration: Services.Motion.effectsFast
+                                        easing.type: Easing.BezierSpline
+                                        easing.bezierCurve: Services.Motion.standardCurve
+                                    }
+                                }
+                            }
+
+                            MouseArea {
+                                id: themeMa
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
                                 onClicked: {
                                     Services.Themes.selectedIndex = index
                                     Services.Themes.apply(modelData)
@@ -279,11 +303,10 @@ Item {
             anchors.centerIn: parent
             spacing: 7
 
-            Text {
-                font.family: Services.Fonts.family
-                text: "󰍉"
-                color: Services.Colors.accent
-                font.pixelSize: 13
+            Widgets.MaterialIconSymbol {
+                content: "search"
+                iconSize: 16
+                customColor: Services.Colors.accent
                 anchors.verticalCenter: parent.verticalCenter
             }
             Text {

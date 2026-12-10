@@ -52,7 +52,7 @@ Item {
             font.family: Services.Fonts.family
             font.pixelSize: 12
             // Press feedback
-            Behavior on color { ColorAnimation { duration: 80 } }
+            Behavior on color { ColorAnimation { duration: Services.Motion.effectsFast; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.standardCurve } }
         }
 
         Item {
@@ -68,7 +68,7 @@ Item {
                 height: 5
                 radius: 3
                 // Subtle press feedback
-                Behavior on color { ColorAnimation { duration: 80 } }
+                Behavior on color { ColorAnimation { duration: Services.Motion.effectsFast; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.standardCurve } }
                 color: Qt.rgba(Services.Colors.text.r, Services.Colors.text.g,
                                Services.Colors.text.b, 0.16)
 
@@ -87,7 +87,7 @@ Item {
                     height: parent.height
                     radius: 3
                     color: Services.Colors.accent
-                    Behavior on color { ColorAnimation { duration: 80 } }
+                    Behavior on color { ColorAnimation { duration: Services.Motion.effectsFast; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.standardCurve } }
                 }
 
                 Rectangle {
@@ -102,13 +102,14 @@ Item {
                     border.color: Services.Colors.background
                     border.width: 2
                     // Press feedback
-                    Behavior on color { ColorAnimation { duration: 80 } }
+                    Behavior on color { ColorAnimation { duration: Services.Motion.effectsFast; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.standardCurve } }
                 }
 
                 MouseArea {
                     anchors.fill: parent
                     anchors.margins: -8              // generous grab zone
                     cursorShape: Qt.PointingHandCursor
+                    preventStealing: true
                     // Track pressed state for visual feedback
                     onPressed: { root.pressed = true }
                     onReleased: { root.pressed = false }
@@ -132,7 +133,7 @@ Item {
             font.pixelSize: 12
             font.bold: !root.atDefault
             // Press feedback
-            Behavior on color { ColorAnimation { duration: 80 } }
+            Behavior on color { ColorAnimation { duration: Services.Motion.effectsFast; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.standardCurve } }
         }
     }
 }

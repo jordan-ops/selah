@@ -36,6 +36,7 @@ import Quickshell
 import Quickshell.Wayland
 import QtQuick
 import "../services" as Services
+import "../widgets" as Widgets
 
 Variants {
     model: Quickshell.screens
@@ -55,14 +56,40 @@ Variants {
             && Services.Aether.ownerScreen !== ""
             && Services.Aether.ownerScreen === (modelData ? modelData.name : "")
 
-        visible: owns
-        color: Services.Colors.background
+        property bool windowVisible: false
+        visible: windowVisible
+        color: "transparent"
+
+        onOwnsChanged: {
+            if (owns) {
+                exitTimer.stop()
+                windowVisible = true
+            } else {
+                exitTimer.restart()
+            }
+        }
+        Timer {
+            id: exitTimer
+            interval: Math.max(Services.Motion.effects, Services.Motion.emphasizedExit) + 60
+            onTriggered: if (!win.owns) win.windowVisible = false
+        }
 
         // Entrance/exit animation state
         property real panelScale: owns ? 1.0 : 0.96
         property real panelOpacity: owns ? 1.0 : 0.0
-        Behavior on panelScale { NumberAnimation { duration: 220; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.emphasizedDecelerate } }
-        Behavior on panelOpacity { NumberAnimation { duration: 180; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.emphasizedDecelerate } }
+        Behavior on panelScale {
+            SpringAnimation {
+                spring: Services.Motion.spatialFastSpring
+                damping: Services.Motion.spatialFastDamping
+            }
+        }
+        Behavior on panelOpacity {
+            NumberAnimation {
+                duration: Services.Motion.effects
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: Services.Motion.emphasizedDecelerate
+            }
+        }
         anchors { top: true; bottom: true; left: true; right: true }
         // Full-screen overlay: never reserves space for the bar.
         exclusionMode: ExclusionMode.Ignore
@@ -192,18 +219,20 @@ Variants {
                 }
                 if (k === Qt.Key_F2) { e.accepted = true; win.beginRename(); return }
                 if (k === Qt.Key_Delete) { e.accepted = true; win.armDelete(); return }
-                if (ctrl && k >= Qt.Key_1 && k <= Qt.Key_3) {
+                if (ctrl && k >= Qt.Key_1 && k <= Qt.Key_4) {
                     e.accepted = true
                     aether.setView(k === Qt.Key_1 ? "themes"
-                            : k === Qt.Key_2 ? "local" : "wallhaven")
+                            : k === Qt.Key_2 ? "local"
+                            : k === Qt.Key_3 ? "wallhaven" : "editor")
                     return
                 }
                 if (ctrl && k === Qt.Key_L) { e.accepted = true; aether.toggleLight(); return }
                 if (ctrl && k === Qt.Key_R) { e.accepted = true; aether.refresh(); return }
-                if (ctrl && k === Qt.Key_W) {   // legacy bind: cycle the views
+                if (ctrl && k === Qt.Key_W) {   // cycle the views
                     e.accepted = true
-                    aether.setView(aether.view === "themes" ? "local"
-                            : aether.view === "local" ? "wallhaven" : "themes")
+                    const order = ["themes", "local", "wallhaven", "editor"]
+                    const i = order.indexOf(aether.view)
+                    aether.setView(order[(i + 1) % order.length])
                     return
                 }
                 if (k === Qt.Key_Return || k === Qt.Key_Enter) {
@@ -247,10 +276,16 @@ Variants {
             // terminal text perfectly legible behind the cards).
             Rectangle {
                 anchors.fill: parent
-                color: Qt.rgba(0, 0, 0, 0.86)
+                color: Qt.rgba(Services.Colors.scrim.r, Services.Colors.scrim.g, Services.Colors.scrim.b, 0.86)
                 opacity: win.owns ? 1.0 : 0.0
                 visible: opacity > 0.01
-                Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.emphasizedDecelerate } }
+                Behavior on opacity {
+                    NumberAnimation {
+                        duration: Services.Motion.effects
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: Services.Motion.emphasizedDecelerate
+                    }
+                }
             }
 
             // --- panel ----------------------------------------------------
@@ -292,16 +327,28 @@ Variants {
                             radius: 8
                             color: Qt.rgba(Services.Colors.text.r, Services.Colors.text.g,
                                            Services.Colors.text.b, 0.08)
-                            border.color: Services.Colors.low
+                            border.color: Qt.rgba(Services.Colors.outlineVariant.r, Services.Colors.outlineVariant.g, Services.Colors.outlineVariant.b, 0.35)
                             border.width: 1
-                            Text {
+                            Row {
                                 id: backT
                                 anchors.centerIn: parent
-                                text: win.aether.addTheme !== ""
-                                    ? "✕ cancel add" : "‹ " + win.aether.groupTheme
-                                color: Services.Colors.text
-                                font.family: Services.Fonts.family
-                                font.pixelSize: 12
+                                spacing: 4
+
+                                Widgets.MaterialIconSymbol {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    content: win.aether.addTheme !== "" ? "close" : "arrow_back"
+                                    iconSize: 15
+                                    customColor: Services.Colors.text
+                                }
+
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: win.aether.addTheme !== ""
+                                        ? "cancel add" : win.aether.groupTheme
+                                    color: Services.Colors.text
+                                    font.family: Services.Fonts.family
+                                    font.pixelSize: 12
+                                }
                             }
                             MouseArea {
                                 anchors.fill: parent
@@ -317,7 +364,8 @@ Variants {
                                 model: [
                                     { l: "Themes",    v: "themes" },
                                     { l: "Local",     v: "local" },
-                                    { l: "Wallhaven", v: "wallhaven" }
+                                    { l: "Wallhaven", v: "wallhaven" },
+                                    { l: "Editor",    v: "editor" }
                                 ]
                                 delegate: Rectangle {
                                     required property var modelData
@@ -366,15 +414,14 @@ Variants {
                         border.color: win.aether.filter !== "" || picker.activeFocus
                             ? win.accent : Services.Colors.low
                         border.width: 1
-                        Text {
-                            font.family: Services.Fonts.family
+                        Widgets.MaterialIconSymbol {
                             id: mag
                             anchors.left: parent.left
                             anchors.leftMargin: 10
                             anchors.verticalCenter: parent.verticalCenter
-                            text: "⌕"
-                            color: Services.Colors.textMuted
-                            font.pixelSize: 14
+                            content: "search"
+                            iconSize: 17
+                            customColor: Services.Colors.textMuted
                         }
                         Text {
                             anchors.left: mag.right
@@ -438,14 +485,13 @@ Variants {
                         width: 34; height: 34; radius: 8
                         color: Qt.rgba(Services.Colors.text.r, Services.Colors.text.g,
                                        Services.Colors.text.b, 0.08)
-                        border.color: Services.Colors.low
+                        border.color: Qt.rgba(Services.Colors.outlineVariant.r, Services.Colors.outlineVariant.g, Services.Colors.outlineVariant.b, 0.35)
                         border.width: 1
-                        Text {
-                            font.family: Services.Fonts.family
+                        Widgets.MaterialIconSymbol {
                             anchors.centerIn: parent
-                            text: "✕"
-                            color: Services.Colors.textMuted
-                            font.pixelSize: 13
+                            content: "close"
+                            iconSize: 16
+                            customColor: Services.Colors.textMuted
                         }
                         MouseArea {
                             anchors.fill: parent
@@ -557,6 +603,119 @@ Variants {
                             font.pixelSize: 12
                         }
 
+                        // --- wallhaven: category chips ---
+                        Repeater {
+                            model: win.aether.view === "wallhaven"
+                                ? win.aether.whCategories : []
+                            delegate: Rectangle {
+                                required property var modelData
+                                width: catT.implicitWidth + 18
+                                height: 28
+                                radius: 7
+                                readonly property bool on:
+                                    (win.aether.whCategoryMask & modelData.bit) !== 0
+                                color: on ? Services.Colors.accent
+                                    : Qt.rgba(Services.Colors.text.r, Services.Colors.text.g,
+                                              Services.Colors.text.b, 0.08)
+                                border.color: on ? Services.Colors.accent : Services.Colors.low
+                                border.width: 1
+                                Text {
+                                    id: catT
+                                    anchors.centerIn: parent
+                                    text: modelData.label
+                                    color: on ? Services.Colors.background
+                                              : Services.Colors.textMuted
+                                    font.family: Services.Fonts.family
+                                    font.pixelSize: 12
+                                    font.bold: on
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: win.aether.toggleWhCategory(modelData.id)
+                                }
+                            }
+                        }
+
+                        // --- wallhaven: purity chips ---
+                        Repeater {
+                            model: win.aether.view === "wallhaven"
+                                ? win.aether.whPurities : []
+                            delegate: Rectangle {
+                                required property var modelData
+                                width: purT.implicitWidth + 18
+                                height: 28
+                                radius: 7
+                                readonly property bool on:
+                                    (win.aether.whPurityMask & modelData.bit) !== 0
+                                color: on ? Services.Colors.accent
+                                    : Qt.rgba(Services.Colors.text.r, Services.Colors.text.g,
+                                              Services.Colors.text.b, 0.08)
+                                border.color: on ? Services.Colors.accent : Services.Colors.low
+                                border.width: 1
+                                Text {
+                                    id: purT
+                                    anchors.centerIn: parent
+                                    text: modelData.label
+                                    color: on ? Services.Colors.background
+                                              : Services.Colors.textMuted
+                                    font.family: Services.Fonts.family
+                                    font.pixelSize: 12
+                                    font.bold: on
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: win.aether.toggleWhPurity(modelData.id)
+                                }
+                            }
+                        }
+
+                        // --- wallhaven: minimum resolution ---
+                        Rectangle {
+                            visible: win.aether.view === "wallhaven"
+                            width: resT.implicitWidth + 40
+                            height: 28
+                            radius: 7
+                            color: Qt.rgba(Services.Colors.text.r, Services.Colors.text.g,
+                                           Services.Colors.text.b, 0.08)
+                            border.color: Qt.rgba(Services.Colors.outlineVariant.r, Services.Colors.outlineVariant.g, Services.Colors.outlineVariant.b, 0.35)
+                            border.width: 1
+                            Text {
+                                id: resT
+                                anchors.left: parent.left
+                                anchors.leftMargin: 10
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: {
+                                    const r = win.aether.whResolutions
+                                    for (const x of r)
+                                        if (x.id === win.aether.whAtLeast) return x.label
+                                    return "Any resolution"
+                                }
+                                color: Services.Colors.text
+                                font.family: Services.Fonts.family
+                                font.pixelSize: 12
+                            }
+                            Widgets.MaterialIconSymbol {
+                                anchors.right: parent.right
+                                anchors.rightMargin: 10
+                                anchors.verticalCenter: parent.verticalCenter
+                                content: "expand_more"
+                                iconSize: 16
+                                customColor: Services.Colors.textMuted
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    const r = win.aether.whResolutions
+                                    const i = r.findIndex(x => x.id === win.aether.whAtLeast)
+                                    const next = r[(i + 1) % r.length]
+                                    win.aether.setWhAtLeast(next.id)
+                                }
+                            }
+                        }
+
                         // --- wallhaven filters ---
                         Repeater {
                             model: win.aether.view === "wallhaven" ? win.aether.sortings : []
@@ -607,7 +766,7 @@ Variants {
                             }
                             color: Qt.rgba(Services.Colors.text.r, Services.Colors.text.g,
                                            Services.Colors.text.b, 0.08)
-                            border.color: Services.Colors.low
+                            border.color: Qt.rgba(Services.Colors.outlineVariant.r, Services.Colors.outlineVariant.g, Services.Colors.outlineVariant.b, 0.35)
                             border.width: 1
                             Text {
                                 id: similarT
@@ -705,7 +864,7 @@ Variants {
                                 id: saveT
                                 anchors.centerIn: parent
                                 text: "Save"
-                                color: Services.Colors.background
+                                color: Services.Colors.primaryText
                                 font.family: Services.Fonts.family
                                 font.pixelSize: 12
                             }
@@ -723,7 +882,7 @@ Variants {
                             radius: 7
                             color: Qt.rgba(Services.Colors.text.r, Services.Colors.text.g,
                                            Services.Colors.text.b, 0.08)
-                            border.color: Services.Colors.low
+                            border.color: Qt.rgba(Services.Colors.outlineVariant.r, Services.Colors.outlineVariant.g, Services.Colors.outlineVariant.b, 0.35)
                             border.width: 1
                             Text {
                                 anchors.centerIn: parent
@@ -746,7 +905,7 @@ Variants {
                             radius: 7
                             color: Qt.rgba(Services.Colors.text.r, Services.Colors.text.g,
                                            Services.Colors.text.b, 0.08)
-                            border.color: Services.Colors.low
+                            border.color: Qt.rgba(Services.Colors.outlineVariant.r, Services.Colors.outlineVariant.g, Services.Colors.outlineVariant.b, 0.35)
                             border.width: 1
                             Text {
                                 id: renT
@@ -841,14 +1000,18 @@ Variants {
                     AetherGrid {
                         id: grid
                         anchors.top: parent.top
+                        anchors.topMargin: win.aether.view === "wallhaven" ? 34 : 0
                         anchors.bottom: parent.bottom
                         anchors.left: vline.right
                         anchors.right: parent.right
                         anchors.leftMargin: 14
+                        visible: win.aether.view !== "editor"
                         emptyHint: {
                             const aether = win.aether
-                            if (aether.view === "wallhaven")
+                            if (aether.view === "wallhaven") {
+                                if (aether.whSearching) return "searching wallhaven ..."
                                 return "no wallhaven results for \u201c" + aether.filter + "\u201d"
+                            }
                             if (aether.groupOpen)
                                 return aether.groupTheme + " has no wallpapers"
                             if (aether.view === "local")
@@ -856,6 +1019,61 @@ Variants {
                             return "no themes with a backgrounds/ folder"
                         }
                         loadingHint: "scanning ..."
+                    }
+
+                    // ---------- the editor ----------
+                    // aether's own Editor tab: the wallpaper blown up with
+                    // its palette underneath, so a colour can be judged
+                    // against the picture it came from.
+                    AetherEditor {
+                        id: editor
+                        anchors.top: parent.top
+                        anchors.bottom: parent.bottom
+                        anchors.left: vline.right
+                        anchors.right: parent.right
+                        anchors.leftMargin: 14
+                        visible: win.aether.view === "editor"
+                    }
+
+                    // ---------- S / M / L ----------
+                    // the corner buttons aether's wallhaven grid uses to
+                    // pick how big the cards are.
+                    Row {
+                        id: sizeRow
+                        visible: win.aether.view === "wallhaven"
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        spacing: 4
+                        Repeater {
+                            model: [{ l: "S", v: 1 }, { l: "M", v: 2 }, { l: "L", v: 3 }]
+                            delegate: Rectangle {
+                                required property var modelData
+                                width: 26
+                                height: 26
+                                radius: 6
+                                readonly property bool on:
+                                    win.aether.gridSize === modelData.v
+                                color: on ? Services.Colors.accent
+                                    : Qt.rgba(Services.Colors.text.r, Services.Colors.text.g,
+                                              Services.Colors.text.b, 0.08)
+                                border.color: on ? Services.Colors.accent : Services.Colors.low
+                                border.width: 1
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: modelData.l
+                                    color: on ? Services.Colors.background
+                                              : Services.Colors.textMuted
+                                    font.family: Services.Fonts.family
+                                    font.pixelSize: 11
+                                    font.bold: on
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: win.aether.gridSize = modelData.v
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -908,6 +1126,37 @@ Variants {
                         font.family: Services.Fonts.family
                         font.pixelSize: 12
                         elide: Text.ElideRight
+                    }
+
+                    // "Go to editor" — the button aether's wallhaven grid
+                    // carries in its corner: the same selected wallpaper,
+                    // blown up with its palette underneath.
+                    Rectangle {
+                        id: gotoEditorBtn
+                        visible: win.aether.view === "wallhaven"
+                        anchors.right: buttons.left
+                        anchors.rightMargin: 10
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: geT.implicitWidth + 26
+                        height: 40
+                        radius: 8
+                        color: Qt.rgba(Services.Colors.text.r, Services.Colors.text.g,
+                                       Services.Colors.text.b, 0.10)
+                        border.color: Qt.rgba(Services.Colors.outlineVariant.r, Services.Colors.outlineVariant.g, Services.Colors.outlineVariant.b, 0.35)
+                        border.width: 1
+                        Text {
+                            id: geT
+                            anchors.centerIn: parent
+                            text: "Go to editor"
+                            color: Services.Colors.accent
+                            font.family: Services.Fonts.family
+                            font.pixelSize: 13
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: win.aether.openEditor()
+                        }
                     }
 
                     Row {
