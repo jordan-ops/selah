@@ -12,6 +12,14 @@ import "../services" as Services
 // effect — a ~2 s blip, shown as an "Applying…" pill while the join
 // runs; chips are disabled during it. Band values follow NM's
 // [a, bg, 6GHz] (the "Auto" chip sends ""), so chips are Auto/2.4/5.
+//
+// The 5 GHz chip is GUARDED. Forcing wifi.band 'a' on an SSID with no
+// 5 GHz BSS makes `nmcli con up` fail and drops the link, so the card
+// polls the scan cache for the active SSID and greys the chip out when
+// it is 2.4-only. The read never rescans (--rescan no) — the Networks
+// card already owns that flag — and an empty/absent scan is reported
+// as "unknown", which stays permissive: only positive evidence of a
+// 2.4-only SSID blocks the chip.
 Item {
     id: root
 
@@ -24,6 +32,10 @@ Item {
     property string dnsRaw: ""
     property string dnsIgnore: ""
     property bool applying: false
+
+    // band availability of the ACTIVE ssid: "yes" | "no" | "unknown"
+    property string fiveG: "unknown"
+    property string ssidReal: ""
 
     readonly property bool connected: ipVal !== ""
     readonly property var bandCur: {
@@ -48,7 +60,44 @@ Item {
         + " | head -1 | sed 's/:802-11-wireless.*//')"
 
     function read() { rd.running = true }
-    Component.onCompleted: read()
+    function readBand() { bandRd.running = true }
+    Component.onCompleted: { read(); readBand() }
+
+    // Band availability, on its own light process so the 5 s tick does
+    // not re-read IP/gateway/DNS as well. Reads the cached scan list
+    // only — never forces a rescan. Emits "ssid|<yes|no|unknown>".
+    Process {
+        id: bandRd
+        command: ["bash", "-c",
+            "con=$(nmcli -t -f NAME,TYPE con show --active | grep '802-11-wireless'"
+            + " | head -1 | sed 's/:802-11-wireless.*//'); "
+            + "ssid=$(nmcli -g 802-11-wireless.ssid con show \"$con\" 2>/dev/null); "
+            + "b5=unknown; "
+            + "if [ -n \"$ssid\" ]; then "
+            + "b5=$(nmcli -t -e no -f SSID,FREQ device wifi list --rescan no 2>/dev/null | "
+            + "awk -F: -v s=\"$ssid\" '$1==s{seen=1; if($2+0>=5000)hi=1} "
+            + "END{if(!seen)print \"unknown\"; else print(hi?\"yes\":\"no\")}'); "
+            + "fi; "
+            + "[ -n \"$b5\" ] || b5=unknown; "
+            + "printf '%s|%s\\n' \"$ssid\" \"$b5\""]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const f = text.trim().split("|")
+                root.ssidReal = f[0] || ""
+                root.fiveG = f[1] || "unknown"
+            }
+        }
+    }
+
+    // Slow tick: the router can gain (or lose) its 5 GHz radio at any
+    // time and the chip must follow it, so re-check while the card is
+    // alive. One cached nmcli read, no scan triggered.
+    Timer {
+        interval: 5000
+        running: true
+        repeat: true
+        onTriggered: root.readBand()
+    }
 
     Process {
         id: rd
@@ -89,6 +138,9 @@ Item {
     }
 
     function setBand(v) {
+        // belt and braces behind the greyed-out chip: never let a
+        // 5 GHz join through when the SSID provably has no 5 GHz BSS
+        if (v === "a" && root.fiveG === "no") return
         const arg = v === "any" ? '""' : "'" + v + "'"
         run(conFind + '; nmcli con modify "$con" wifi.band ' + arg
             + ' && nmcli con up "$con" >/dev/null 2>&1')
@@ -275,6 +327,21 @@ Item {
                             delegate: bandChip
                         }
                     }
+
+                    // why the 5 GHz chip is greyed out — only once we
+                    // have POSITIVE evidence the SSID is 2.4-only
+                    Text {
+                        visible: root.fiveG === "no"
+                        width: parent.width
+                        wrapMode: Text.WordWrap
+                        font.family: Services.Fonts.family
+                        font.pixelSize: 10
+                        color: Services.Colors.textMuted
+                        text: (root.ssidReal !== "" ? root.ssidReal : "This network")
+                            + " only broadcasts 2.4 GHz. Enable the 5 GHz radio "
+                            + "in your router (192.168.1.1) — picking 5 GHz now "
+                            + "would fail to join and drop the connection."
+                    }
                 }
 
                 // dns chips
@@ -315,6 +382,10 @@ Item {
             readonly property bool selected:
                 root.bandCur !== null
                 && String(modelData.value) === String(root.bandCur)
+            // 5 GHz with a provably 2.4-only SSID: unclickable + dimmed
+            readonly property bool blocked:
+                modelData.value === "a" && root.fiveG === "no"
+            opacity: blocked ? 0.4 : 1
             height: 28
             radius: 14
             width: bandChipLabel.width + 26
@@ -331,7 +402,7 @@ Item {
             }
             MouseArea {
                 anchors.fill: parent
-                enabled: !root.applying
+                enabled: !root.applying && !parent.blocked
                 cursorShape: Qt.PointingHandCursor
                 onClicked: root.setBand(modelData.value)
             }

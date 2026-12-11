@@ -105,7 +105,7 @@ Variants {
         readonly property color fg: Services.Colors.text
         readonly property color dim: Services.Colors.textMuted
         readonly property color accent: Services.Colors.accent
-        readonly property color hairline: Services.Colors.low
+        readonly property color hairline: Qt.rgba(Services.Colors.outlineVariant.r, Services.Colors.outlineVariant.g, Services.Colors.outlineVariant.b, 0.35)
 
         // --- rename / delete state --------------------------------------
         // The target is captured when the button is pressed, not read back at
@@ -115,11 +115,16 @@ Variants {
         property string renameFrom: ""
         property string renameDraft: ""
         property string confirmDelete: ""
+        // wallpaper-delete confirm, armed by path (inside a group the
+        // Del key / Delete button target the selected WALLPAPER, at
+        // the themes root they target the theme — see armDelete)
+        property string confirmDeleteWallpaper: ""
 
         function beginRename() {
             const n = win.aether.targetGroup()
             if (n === "") return
             confirmDelete = ""
+            confirmDeleteWallpaper = ""
             disarm.stop()
             renameFrom = n
             renameDraft = n
@@ -137,8 +142,26 @@ Variants {
             cancelRename()
             win.aether.renameTheme(from, to)
         }
-        // First press arms (and the label names the theme), second confirms.
+        // First press arms (and the label names the target), second confirms.
+        // Inside a group the target is the selected wallpaper; at the
+        // themes root (or on a group card) it is the theme itself.
         function armDelete() {
+            if (win.aether.groupOpen) {
+                const it = win.aether.viewModel[win.aether.currentIndex]
+                if (it && it.kind !== "group" && it.path) {
+                    if (confirmDeleteWallpaper === it.path) {
+                        confirmDeleteWallpaper = ""
+                        disarm.stop()
+                        win.aether.deleteWallpaper(it)
+                        return
+                    }
+                    cancelRename()
+                    confirmDelete = ""
+                    confirmDeleteWallpaper = it.path
+                    disarm.restart()
+                    return
+                }
+            }
             const n = win.aether.targetGroup()
             if (n === "") return
             if (confirmDelete === n) {
@@ -148,11 +171,13 @@ Variants {
                 return
             }
             cancelRename()
+            confirmDeleteWallpaper = ""
             confirmDelete = n
             disarm.restart()
         }
         function resetActions() {
             if (confirmDelete !== "") { confirmDelete = ""; disarm.stop() }
+            if (confirmDeleteWallpaper !== "") { confirmDeleteWallpaper = ""; disarm.stop() }
             cancelRename()
         }
 
@@ -160,7 +185,7 @@ Variants {
             id: disarm
             interval: 4000
             repeat: false
-            onTriggered: win.confirmDelete = ""
+            onTriggered: { win.confirmDelete = ""; win.confirmDeleteWallpaper = "" }
         }
 
         Connections {
@@ -211,7 +236,7 @@ Variants {
                     }
                     return
                 }
-                if (win.confirmDelete !== "" && k === Qt.Key_Escape) {
+                if ((win.confirmDelete !== "" || win.confirmDeleteWallpaper !== "") && k === Qt.Key_Escape) {
                     e.accepted = true; win.resetActions(); return
                 }
                 if (k === Qt.Key_Escape) {
@@ -294,7 +319,7 @@ Variants {
                 anchors.centerIn: parent
                 width: Math.min(parent.width - 72, 1780)
                 height: Math.min(parent.height - 72, 946)
-                radius: 16
+                radius: 28
                 color: win.bg
                 border.color: win.hairline
                 border.width: 1
@@ -324,9 +349,8 @@ Variants {
                             visible: win.aether.addTheme !== "" || win.aether.groupOpen
                             width: backT.implicitWidth + 22
                             height: 34
-                            radius: 8
-                            color: Qt.rgba(Services.Colors.text.r, Services.Colors.text.g,
-                                           Services.Colors.text.b, 0.08)
+                            radius: 17
+                            color: Services.Colors.surfaceContainerHighest
                             border.color: Qt.rgba(Services.Colors.outlineVariant.r, Services.Colors.outlineVariant.g, Services.Colors.outlineVariant.b, 0.35)
                             border.width: 1
                             Row {
@@ -357,42 +381,62 @@ Variants {
                             }
                         }
 
-                        Row {
-                            height: parent.height
-                            spacing: 4
-                            Repeater {
-                                model: [
-                                    { l: "Themes",    v: "themes" },
-                                    { l: "Local",     v: "local" },
-                                    { l: "Wallhaven", v: "wallhaven" },
-                                    { l: "Editor",    v: "editor" }
-                                ]
-                                delegate: Rectangle {
-                                    required property var modelData
-                                    width: segT.implicitWidth + 26
-                                    height: 34
-                                    radius: 8
-                                    readonly property bool on: win.aether.view === modelData.v
-                                    color: on ? Services.Colors.accent
-                                        : Qt.rgba(Services.Colors.text.r, Services.Colors.text.g,
-                                                  Services.Colors.text.b, 0.08)
-                                    border.color: on ? Services.Colors.accent
-                                                     : Services.Colors.low
-                                    border.width: 1
-                                    Text {
-                                        id: segT
-                                        anchors.centerIn: parent
-                                        text: modelData.l
-                                        color: on ? Services.Colors.background
-                                                  : Services.Colors.textMuted
-                                        font.family: Services.Fonts.family
-                                        font.pixelSize: 12
-                                        font.bold: on
-                                    }
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: win.aether.setView(modelData.v)
+                        // M3 segmented button group — tonal container pill,
+                        // accent pill for the active segment
+                        Rectangle {
+                            height: 36
+                            radius: 18
+                            color: Services.Colors.surfaceContainerHighest
+                            width: segRow.implicitWidth + 6
+
+                            Row {
+                                id: segRow
+                                anchors.centerIn: parent
+                                spacing: 2
+                                Repeater {
+                                    model: [
+                                        { l: "Themes",    v: "themes" },
+                                        { l: "Local",     v: "local" },
+                                        { l: "Wallhaven", v: "wallhaven" },
+                                        { l: "Editor",    v: "editor" }
+                                    ]
+                                    delegate: Rectangle {
+                                        required property var modelData
+                                        width: segT.implicitWidth + 26
+                                        height: 30
+                                        radius: 15
+                                        readonly property bool on: win.aether.view === modelData.v
+                                        color: on ? Services.Colors.accent
+                                            : segMa.containsMouse
+                                              ? Qt.rgba(Services.Colors.text.r, Services.Colors.text.g,
+                                                        Services.Colors.text.b, 0.08)
+                                              : "transparent"
+
+                                        Behavior on color {
+                                            ColorAnimation {
+                                                duration: Services.Motion.effectsFast
+                                                easing.type: Easing.BezierSpline
+                                                easing.bezierCurve: Services.Motion.standardCurve
+                                            }
+                                        }
+
+                                        Text {
+                                            id: segT
+                                            anchors.centerIn: parent
+                                            text: modelData.l
+                                            color: on ? Services.Colors.primaryText
+                                                      : Services.Colors.textMuted
+                                            font.family: Services.Fonts.family
+                                            font.pixelSize: 12
+                                            font.bold: on
+                                        }
+                                        MouseArea {
+                                            id: segMa
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: win.aether.setView(modelData.v)
+                                        }
                                     }
                                 }
                             }
@@ -408,20 +452,21 @@ Variants {
                         anchors.verticalCenter: parent.verticalCenter
                         width: 340
                         height: 34
-                        radius: 8
-                        color: Qt.rgba(Services.Colors.text.r, Services.Colors.text.g,
-                                       Services.Colors.text.b, 0.08)
+                        radius: 17
+                        color: Services.Colors.surfaceContainerHighest
                         border.color: win.aether.filter !== "" || picker.activeFocus
-                            ? win.accent : Services.Colors.low
+                            ? win.accent
+                            : Qt.rgba(Services.Colors.outlineVariant.r, Services.Colors.outlineVariant.g, Services.Colors.outlineVariant.b, 0.35)
                         border.width: 1
                         Widgets.MaterialIconSymbol {
                             id: mag
                             anchors.left: parent.left
-                            anchors.leftMargin: 10
+                            anchors.leftMargin: 12
                             anchors.verticalCenter: parent.verticalCenter
                             content: "search"
                             iconSize: 17
-                            customColor: Services.Colors.textMuted
+                            customColor: (win.aether.filter !== "" || picker.activeFocus)
+                                ? Services.Colors.accent : Services.Colors.textMuted
                         }
                         Text {
                             anchors.left: mag.right
@@ -482,9 +527,8 @@ Variants {
                         id: closeBtn
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 34; height: 34; radius: 8
-                        color: Qt.rgba(Services.Colors.text.r, Services.Colors.text.g,
-                                       Services.Colors.text.b, 0.08)
+                        width: 34; height: 34; radius: 17
+                        color: Services.Colors.surfaceContainerHighest
                         border.color: Qt.rgba(Services.Colors.outlineVariant.r, Services.Colors.outlineVariant.g, Services.Colors.outlineVariant.b, 0.35)
                         border.width: 1
                         Widgets.MaterialIconSymbol {
@@ -589,6 +633,14 @@ Variants {
                             anchors.verticalCenter: parent.verticalCenter
                             text: "grouped by theme — click a card to open it"
                                 + "  ·  F2 rename  ·  Del delete"
+                            color: Services.Colors.textMuted
+                            font.family: Services.Fonts.family
+                            font.pixelSize: 12
+                        }
+                        Text {
+                            visible: win.aether.groupOpen && win.aether.view === "themes"
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "hover a card for actions  ·  Del deletes the selected wallpaper"
                             color: Services.Colors.textMuted
                             font.family: Services.Fonts.family
                             font.pixelSize: 12
@@ -925,26 +977,31 @@ Variants {
                         Rectangle {
                             id: deleteBtn
                             readonly property bool armed: win.confirmDelete !== ""
+                            readonly property bool armedW: win.confirmDeleteWallpaper !== ""
                             visible: !win.renaming
                             width: delT.implicitWidth + 20
                             height: 28
                             radius: 7
-                            color: deleteBtn.armed ? Services.Colors.critical
+                            color: (deleteBtn.armed || deleteBtn.armedW) ? Services.Colors.critical
                                 : Qt.rgba(Services.Colors.text.r, Services.Colors.text.g,
                                           Services.Colors.text.b, 0.08)
-                            border.color: deleteBtn.armed
-                                ? Services.Colors.critical : Services.Colors.low
+                            border.color: (deleteBtn.armed || deleteBtn.armedW)
+                                ? Services.Colors.critical
+                                : Qt.rgba(Services.Colors.outlineVariant.r, Services.Colors.outlineVariant.g, Services.Colors.outlineVariant.b, 0.35)
                             border.width: 1
                             Text {
                                 id: delT
                                 anchors.centerIn: parent
                                 // Second press confirms, and the label spells out
-                                // which theme it is — it is never a blind click.
-                                text: deleteBtn.armed
-                                    ? "delete \u201c" + win.confirmDelete + "\u201d?"
-                                    : "Delete"
-                                color: deleteBtn.armed
-                                    ? Services.Colors.background : Services.Colors.textMuted
+                                // the target — a wallpaper inside a group, the
+                                // theme itself anywhere else. Never a blind click.
+                                text: deleteBtn.armedW
+                                    ? "delete wallpaper?"
+                                    : deleteBtn.armed
+                                      ? "delete \u201c" + win.confirmDelete + "\u201d?"
+                                      : win.aether.groupOpen ? "Delete wallpaper" : "Delete"
+                                color: (deleteBtn.armed || deleteBtn.armedW)
+                                    ? Services.Colors.errorText : Services.Colors.textMuted
                                 font.family: Services.Fonts.family
                                 font.pixelSize: 12
                             }
@@ -1181,7 +1238,7 @@ Variants {
                                 required property var modelData
                                 width: btnT.implicitWidth + 34
                                 height: 40
-                                radius: 10
+                                radius: 20
                                 readonly property bool enabled_: {
                                     const aether = win.aether
                                     if (modelData.act === "cancel") return true
@@ -1193,24 +1250,33 @@ Variants {
                                                            Services.Colors.text.g,
                                                            Services.Colors.text.b, 0.06)
                                     : modelData.primary ? Services.Colors.accent
-                                    : Qt.rgba(Services.Colors.text.r, Services.Colors.text.g,
-                                              Services.Colors.text.b, 0.10)
+                                    : Services.Colors.surfaceContainerHighest
                                 border.color: modelData.primary ? Services.Colors.accent
-                                                                 : Services.Colors.low
+                                                                 : Qt.rgba(Services.Colors.outlineVariant.r, Services.Colors.outlineVariant.g, Services.Colors.outlineVariant.b, 0.35)
                                 border.width: 1
                                 opacity: enabled_ ? 1 : 0.55
+                                scale: btnMa.pressed && enabled_ ? 0.94 : 1
+
+                                Behavior on scale {
+                                    SpringAnimation {
+                                        spring: Services.Motion.popSpring
+                                        damping: Services.Motion.popDamping
+                                    }
+                                }
                                 Text {
                                     id: btnT
                                     anchors.centerIn: parent
                                     text: modelData.l
                                     color: modelData.primary && parent.enabled_
-                                        ? Services.Colors.background : Services.Colors.text
+                                        ? Services.Colors.primaryText : Services.Colors.text
                                     font.family: Services.Fonts.family
                                     font.pixelSize: 13
                                     font.bold: modelData.primary
                                 }
                                 MouseArea {
+                                    id: btnMa
                                     anchors.fill: parent
+                                    hoverEnabled: true
                                     cursorShape: enabled_ ? Qt.PointingHandCursor
                                                           : Qt.ArrowCursor
                                     onClicked: {

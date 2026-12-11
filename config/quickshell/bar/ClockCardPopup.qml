@@ -563,6 +563,9 @@ Rectangle {
 
                                 SequentialAnimation on y {
                                     loops: Animation.Infinite
+                                    // paused with the popup closed — an
+                                    // invisible card shouldn't tick forever
+                                    running: Services.ClockCard.open
                                     NumberAnimation {
                                         to: 5
                                         duration: Services.Motion.emphasizedEnter
@@ -601,13 +604,25 @@ Rectangle {
                                 font.bold: true
                                 color: Services.Colors.text
                             }
-                            Text {
-                                font.family: Services.Fonts.family
-                                width: 150
-                                elide: Text.ElideRight
-                                text: Services.Weather.ok ? Services.Weather.desc.trim() : "Loading…"
-                                font.pixelSize: 10
-                                color: Services.Colors.textMuted
+                            Row {
+                                spacing: 6
+
+                                Widgets.LoadingIndicator {
+                                    visible: !Services.Weather.ok
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    size: 14
+                                    running: !Services.Weather.ok
+                                }
+
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    font.family: Services.Fonts.family
+                                    width: 150
+                                    elide: Text.ElideRight
+                                    text: Services.Weather.ok ? Services.Weather.desc.trim() : "Loading…"
+                                    font.pixelSize: 10
+                                    color: Services.Colors.textMuted
+                                }
                             }
                         }
 
@@ -830,8 +845,16 @@ Rectangle {
                                 Rectangle {
                                     width: 74; height: 28; radius: 14
                                     color: Qt.rgba(Services.Colors.accent.r, Services.Colors.accent.g,
-                                                  Services.Colors.accent.b, 0.18)
+                                                  Services.Colors.accent.b, startMa.containsMouse ? 0.28 : 0.18)
                                     scale: startMa.pressed ? 0.94 : 1
+
+                                    Behavior on color {
+                                        ColorAnimation {
+                                            duration: Services.Motion.effectsFast
+                                            easing.type: Easing.BezierSpline
+                                            easing.bezierCurve: Services.Motion.standardCurve
+                                        }
+                                    }
                                     Behavior on scale {
                                         SpringAnimation {
                                             spring: Services.Motion.popSpring
@@ -849,6 +872,7 @@ Rectangle {
                                     MouseArea {
                                         id: startMa
                                         anchors.fill: parent
+                                        hoverEnabled: true
                                         cursorShape: Qt.PointingHandCursor
                                         onClicked: Services.Pomodoro.running
                                             ? Services.Pomodoro.pause() : Services.Pomodoro.start()
@@ -857,8 +881,19 @@ Rectangle {
 
                                 Rectangle {
                                     width: 52; height: 28; radius: 14
-                                    color: Services.Colors.surfaceContainerHighest
+                                    color: skipMa.containsMouse
+                                        ? Qt.rgba(Services.Colors.accent.r, Services.Colors.accent.g,
+                                                  Services.Colors.accent.b, 0.12)
+                                        : Services.Colors.surfaceContainerHighest
                                     scale: skipMa.pressed ? 0.94 : 1
+
+                                    Behavior on color {
+                                        ColorAnimation {
+                                            duration: Services.Motion.effectsFast
+                                            easing.type: Easing.BezierSpline
+                                            easing.bezierCurve: Services.Motion.standardCurve
+                                        }
+                                    }
                                     Behavior on scale {
                                         SpringAnimation {
                                             spring: Services.Motion.popSpring
@@ -875,6 +910,7 @@ Rectangle {
                                     MouseArea {
                                         id: skipMa
                                         anchors.fill: parent
+                                        hoverEnabled: true
                                         cursorShape: Qt.PointingHandCursor
                                         onClicked: Services.Pomodoro.skip()
                                     }
@@ -882,8 +918,19 @@ Rectangle {
 
                                 Rectangle {
                                     width: 56; height: 28; radius: 14
-                                    color: Services.Colors.surfaceContainerHighest
+                                    color: resetMa.containsMouse
+                                        ? Qt.rgba(Services.Colors.accent.r, Services.Colors.accent.g,
+                                                  Services.Colors.accent.b, 0.12)
+                                        : Services.Colors.surfaceContainerHighest
                                     scale: resetMa.pressed ? 0.94 : 1
+
+                                    Behavior on color {
+                                        ColorAnimation {
+                                            duration: Services.Motion.effectsFast
+                                            easing.type: Easing.BezierSpline
+                                            easing.bezierCurve: Services.Motion.standardCurve
+                                        }
+                                    }
                                     Behavior on scale {
                                         SpringAnimation {
                                             spring: Services.Motion.popSpring
@@ -900,6 +947,7 @@ Rectangle {
                                     MouseArea {
                                         id: resetMa
                                         anchors.fill: parent
+                                        hoverEnabled: true
                                         cursorShape: Qt.PointingHandCursor
                                         onClicked: Services.Pomodoro.reset()
                                     }

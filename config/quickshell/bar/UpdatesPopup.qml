@@ -11,7 +11,7 @@ Rectangle {
     // into the pill, which is exactly the background color.
     color: Services.Colors.surfaceContainerHigh
     border.width: 1
-    border.color: Services.Colors.outline
+    border.color: Qt.rgba(Services.Colors.outlineVariant.r, Services.Colors.outlineVariant.g, Services.Colors.outlineVariant.b, 0.35)
 
     Column {
         anchors.fill: parent
@@ -33,7 +33,16 @@ Rectangle {
                 text: "Refresh"
                 font.pixelSize: 11
                 color: Services.Colors.accent
-                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Services.Updates.refresh() }
+                scale: refreshMa.pressed ? 0.92 : 1
+
+                Behavior on scale {
+                    SpringAnimation {
+                        spring: Services.Motion.popSpring
+                        damping: Services.Motion.popDamping
+                    }
+                }
+
+                MouseArea { id: refreshMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Services.Updates.refresh() }
             }
         }
 
@@ -64,8 +73,8 @@ Rectangle {
                 required property var modelData
                 width: parent.width
                 height: 44
-                radius: 8
-                color: Services.Colors.surface
+                radius: 12
+                color: Services.Colors.surfaceContainerHighest
 
                 Column {
                     anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
@@ -96,7 +105,23 @@ Rectangle {
             height: 34
             radius: 17
             visible: Services.Updates.count > 0
-            color: Qt.rgba(Services.Colors.accent.r, Services.Colors.accent.g, Services.Colors.accent.b, 0.18)
+            color: Qt.rgba(Services.Colors.accent.r, Services.Colors.accent.g, Services.Colors.accent.b,
+                          updMa.containsMouse ? 0.28 : 0.18)
+            scale: updMa.pressed ? 0.94 : 1
+
+            Behavior on color {
+                ColorAnimation {
+                    duration: Services.Motion.effectsFast
+                    easing.type: Easing.BezierSpline
+                    easing.bezierCurve: Services.Motion.standardCurve
+                }
+            }
+            Behavior on scale {
+                SpringAnimation {
+                    spring: Services.Motion.popSpring
+                    damping: Services.Motion.popDamping
+                }
+            }
 
             Text {
                 font.family: Services.Fonts.family
@@ -106,7 +131,9 @@ Rectangle {
                 color: Services.Colors.accent
             }
             MouseArea {
+                id: updMa
                 anchors.fill: parent
+                hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 onClicked: Services.Updates.upgradeAll()
             }

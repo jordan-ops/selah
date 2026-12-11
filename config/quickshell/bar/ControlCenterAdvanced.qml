@@ -196,13 +196,24 @@ Rectangle {
             spacing: 6
             model: root.isNetwork ? Services.Network.networks : []
 
-            Text {
-                font.family: Services.Fonts.family
+            Row {
                 anchors.centerIn: parent
                 visible: root.isNetwork && Services.Network.networks.length === 0
-                text: "Scanning…"
-                color: Services.Colors.text_muted
-                font.pixelSize: 12
+                spacing: 8
+
+                Widgets.LoadingIndicator {
+                    anchors.verticalCenter: parent.verticalCenter
+                    size: 16
+                    running: root.isNetwork && Services.Network.networks.length === 0
+                }
+
+                Text {
+                    font.family: Services.Fonts.family
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Scanning…"
+                    color: Services.Colors.textMuted
+                    font.pixelSize: 12
+                }
             }
 
             delegate: Column {

@@ -27,6 +27,12 @@ import "../widgets" as Widgets
 //                      sink list, but a pick runs move-sink-input on
 //                      `streamIdx` and never touches the default;
 //                      the parent feeds `current` from its own poll.
+//   source "cursors" — cursor themes scanned from the icon dirs
+//                      (manifest.hl / cursors/ present), rescanned on
+//                      EVERY open so a freshly installed theme shows
+//                      up with no restart; a pick runs
+//                      scripts/set-cursor.sh (live hyprctl apply +
+//                      env.lua persistence).
 Item {
     id: root
 
@@ -41,6 +47,7 @@ Item {
     // pick MOVES the parent's stream (pactl move-sink-input) instead of
     // touching the default — the parent feeds `current` + `streamIdx`
     readonly property bool isSinkInput: e && e.source === "sinkinput"
+    readonly property bool isCursors: e && e.source === "cursors"
     readonly property bool isAudio: isSinks || isSources || isSinkInput
     // the sink-input index this dropdown routes (sinkinput mode only)
     property int streamIdx: -1
@@ -55,10 +62,18 @@ Item {
     // audio source: [{ value: pactl name, label: description }]
     property var audioDevs: []
 
+    // cursors source: [{ value: dir name, label: Name= }]
+    property var cursorList: []
+
     readonly property var options: isAudio ? audioDevs
         : isHypr ? (e.options || []) : []
     readonly property var shownList: {
         if (isAudio) return audioDevs
+        if (isCursors) {
+            const a = searchField.text.trim().toLowerCase()
+            if (a === "") return cursorList
+            return cursorList.filter(x => (x.label + " " + x.value).toLowerCase().includes(a))
+        }
         if (isApps) {
             const a = searchField.text.trim().toLowerCase()
             if (a === "") return apps
@@ -70,6 +85,10 @@ Item {
         return families.filter(f => f.toLowerCase().includes(q))
     }
     readonly property string currentLabel: {
+        if (isCursors) {
+            const hit = cursorList.find(d => d.value === current)
+            return hit ? hit.label : (current !== "" ? current : "—")
+        }
         if (isFonts) return current !== "" ? current : "—"
         if (isApps) return appLabel !== "" ? appLabel : (current !== "" ? current : "—")
         if (isAudio) {
@@ -101,6 +120,11 @@ Item {
             // devices come and go — rescan every open, like apps
             audioList.running = false; audioList.running = true
             audioCurrent.running = false; audioCurrent.running = true
+        }
+        if (root.open && isCursors) {
+            // themes get installed under the shell — rescan every open
+            // so a new cursor shows up with no restart
+            cursorScan.running = false; cursorScan.running = true
         }
     }
 
@@ -136,6 +160,12 @@ Item {
             }
             audioSet.running = false
             audioSet.running = true
+        } else if (isCursors) {
+            root.current = String(value)
+            cursorSet.command = [Quickshell.shellDir + "/scripts/set-cursor.sh",
+                                 String(value)]
+            cursorSet.running = false
+            cursorSet.running = true
         } else {
             root.current = String(value)
             fontProc.command = [Quickshell.shellDir + "/scripts/set-font.sh", String(value)]
@@ -149,6 +179,12 @@ Item {
         if (isApps) { appsList.running = true; appsCurrent.running = true }
         // the closed trigger must name the current device immediately
         if (isAudio) { audioList.running = true; audioCurrent.running = true }
+        if (isCursors) {
+            cursorScan.running = true
+            const saved = Services.Settings.get("cursor.theme", "")
+            root.current = saved !== "" && saved !== null && saved !== undefined
+                ? String(saved) : (Quickshell.env("XCURSOR_THEME") || "")
+        }
     }
 
     // Revert evaled baselines back — re-read so the closed button shows
@@ -216,6 +252,40 @@ Item {
         id: fontProc
         onExited: currentProc.running = true
     }
+
+    // cursors source: scan the three icon dirs for theme-shaped
+    // directories (hyprcursor manifest or an XCursor cursors/ set),
+    // dedupe by dir name keeping the user-local copy (dirs are walked
+    // local-first), one "dirname<TAB>Name=" line per record. Runs on
+    // completion and on every open — newly installed cursor themes
+    // appear with no shell restart.
+    Process {
+        id: cursorScan
+        command: ["bash", "-c",
+            "for base in \"$HOME/.local/share/icons\" \"$HOME/.icons\" /usr/share/icons; do\n" +
+            "  [ -d \"$base\" ] || continue\n" +
+            "  for d in \"$base\"/*/; do\n" +
+            "    [ -e \"$d/manifest.hl\" ] || [ -e \"$d/manifest.hlcursor\" ] || [ -e \"$d/cursors\" ] || [ -e \"$d/hyprcursors\" ] || continue\n" +
+            "    name=$(basename \"$d\")\n" +
+            "    label=$(grep -m1 '^Name=' \"$d/index.theme\" 2>/dev/null | cut -d= -f2-)\n" +
+            "    [ -n \"$label\" ] || label=$name\n" +
+            "    printf '%s\\t%s\\n' \"$name\" \"$label\"\n" +
+            "  done\n" +
+            "done | awk -F'\\t' '!seen[$1]++' | sort -t \"$(printf '\\t')\" -k2 -f"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const out = []
+                text.split("\n").forEach(line => {
+                    const t = line.indexOf("\t")
+                    if (t < 0) return
+                    out.push({ value: line.slice(0, t), label: line.slice(t + 1) })
+                })
+                root.cursorList = out
+            }
+        }
+    }
+
+    Process { id: cursorSet }
 
     // default-apps.sh: candidate scan (installed .desktop files claiming
     // the role's document types), the current default, and the apply —

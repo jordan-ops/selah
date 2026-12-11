@@ -4,8 +4,6 @@
 
 -- See https://wiki.hypr.land/Configuring/Advanced-and-Cool/Environment-variables/
 
-hl.env("XCURSOR_SIZE", "20")
-hl.env("HYPRCURSOR_SIZE", "20")
 
 -- Qt apps (qBittorrent, megasync, android-file-transfer, ...) load the
 -- qt5ct/qt6ct platform themes: the colon list lets each Qt major pick
@@ -39,3 +37,10 @@ end)
 -- hl.permission("/usr/(bin|local/bin)/grim", "screencopy", "allow")
 -- hl.permission("/usr/(lib|libexec|lib64)/xdg-desktop-portal-hyprland", "screencopy", "allow")
 -- hl.permission("/usr/(bin|local/bin)/hyprpm", "plugin", "allow")
+
+-- selah-cursor:start (managed by scripts/set-cursor.sh — do not edit between markers)
+hl.env("XCURSOR_THEME", "GoogleDot-Blue")
+hl.env("HYPRCURSOR_THEME", "GoogleDot-Blue")
+hl.env("XCURSOR_SIZE", "20")
+hl.env("HYPRCURSOR_SIZE", "20")
+-- selah-cursor:end

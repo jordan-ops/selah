@@ -319,6 +319,14 @@ Singleton {
         "description": "Global font for shell, GTK apps and terminals — click to expand the list",
         "keywords": "font typeface family text appearance list set global"
     }, {
+        "id": "apCursor",
+        "page": "appearance",
+        "type": "dropdown",
+        "source": "cursors",
+        "label": "Cursor theme",
+        "description": "Hyprcursor/XCursor themes from the icon dirs — the list rescans on open, so newly installed themes appear here",
+        "keywords": "cursor mouse pointer theme hyprcursor xcursor catppuccin bibata nordzy google dots"
+    }, {
         "id": "apLayout",
         "page": "appearance",
         "type": "buttons",

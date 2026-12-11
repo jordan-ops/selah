@@ -142,18 +142,16 @@ Item {
 
                 Rectangle {
                     anchors.fill: parent
-                    radius: 10
-                    // Surface elevation responds to hover and selection
-                    color: Qt.rgba(
-                        Services.Colors.surface.r + (cell.sel ? 0 : hover.hovered ? 2 : 0),
-                        Services.Colors.surface.g + (cell.sel ? 0 : hover.hovered ? 2 : 0),
-                        Services.Colors.surface.b + (cell.sel ? 0 : hover.hovered ? 2 : 0),
-                        1
-                    )
-                    border.width: cell.sel ? 2 : (hover.hovered ? 1.5 : 1)
+                    radius: 16
+                    // M3 tonal elevation: containerHigh at rest, stepping
+                    // to containerHighest on hover; accent ring = selected
+                    color: hover.hovered && !cell.sel
+                        ? Services.Colors.surfaceContainerHighest
+                        : Services.Colors.surfaceContainerHigh
+                    border.width: cell.sel ? 2 : 1
                     border.color: cell.sel ? Services.Colors.accent
-                        : Qt.rgba(Services.Colors.low.r, Services.Colors.low.g,
-                                  Services.Colors.low.b, hover.hovered ? 0.55 : 0.45)
+                        : Qt.rgba(Services.Colors.outlineVariant.r, Services.Colors.outlineVariant.g,
+                                  Services.Colors.outlineVariant.b, hover.hovered ? 0.55 : 0.35)
                     Behavior on border.color { ColorAnimation { duration: Services.Motion.effectsFast; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.standardCurve } }
                     clip: true
 
@@ -226,7 +224,7 @@ Item {
                         anchors.margins: 8
                         height: badgeT.implicitHeight + 8
                         width: badgeT.implicitWidth + 14
-                        radius: 6
+                        radius: 12
                         // Subtle pulse on group badges
                         color: Qt.rgba(Services.Colors.scrim.r, Services.Colors.scrim.g, Services.Colors.scrim.b, cell.isGroup ? 0.62 : 0)
                         Behavior on color { ColorAnimation { duration: Services.Motion.effects; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.standardCurve } }
@@ -301,23 +299,23 @@ Item {
                             spacing: 4
                             Repeater {
                                 model: [
-                                    { glyph: "🖥", tip: "set as wallpaper" },
-                                    { glyph: "⛶", tip: "open in the editor" },
-                                    { glyph: "↗", tip: "open externally" }
+                                    { glyph: "wallpaper", tip: "set as wallpaper" },
+                                    { glyph: "edit", tip: "open in the editor" },
+                                    { glyph: "open_in_new", tip: "open externally" }
                                 ]
                                 delegate: Rectangle {
                                     required property var modelData
                                     width: 30
                                     height: 30
-                                    radius: 5
+                                    radius: 15
                                     color: Qt.rgba(Services.Colors.scrim.r, Services.Colors.scrim.g, Services.Colors.scrim.b, 0.55)
                                     border.width: 1
                                     border.color: Qt.rgba(1, 1, 1, 0.2)
-                                    Text {
+                                    Widgets.MaterialIconSymbol {
                                         anchors.centerIn: parent
-                                        text: modelData.glyph
-                                        color: "#e6e6e6"
-                                        font.pixelSize: 13
+                                        content: modelData.glyph
+                                        iconSize: 16
+                                        customColor: "#e6e6e6"
                                     }
                                     MouseArea {
                                         anchors.fill: parent
@@ -331,6 +329,68 @@ Item {
                                                 Services.Aether.openEditor()
                                             else
                                                 Services.Aether.openExternally(cell.it)
+                                        }
+                                    }
+                                }
+                            }
+
+                            // --- delete this wallpaper --------------------
+                            // Two-click arm: first click turns the button
+                            // critical, second deletes the FILE (theme-
+                            // manage.py guards the live wallpaper and a
+                            // theme's last image). Group items and the
+                            // standalone Local view only — never add-mode
+                            // candidates or wallhaven remotes.
+                            Rectangle {
+                                visible: cell.it && !cell.isGroup
+                                         && (cell.it.theme !== ""
+                                             || Services.Aether.view === "local")
+                                width: 30
+                                height: 30
+                                radius: 15
+                                property bool armed: false
+                                color: armed ? Services.Colors.critical
+                                    : Qt.rgba(Services.Colors.scrim.r, Services.Colors.scrim.g, Services.Colors.scrim.b, 0.55)
+                                border.width: 1
+                                border.color: armed ? Services.Colors.critical
+                                    : Qt.rgba(1, 1, 1, 0.2)
+                                scale: delMa.pressed ? 0.9 : 1
+
+                                Behavior on scale {
+                                    SpringAnimation {
+                                        spring: Services.Motion.popSpring
+                                        damping: Services.Motion.popDamping
+                                    }
+                                }
+
+                                Widgets.MaterialIconSymbol {
+                                    anchors.centerIn: parent
+                                    content: "delete"
+                                    iconSize: 16
+                                    customColor: parent.armed ? "#ffffff" : "#e6e6e6"
+                                }
+
+                                Timer {
+                                    id: delDisarm
+                                    interval: 3500
+                                    onTriggered: parent.armed = false
+                                }
+
+                                MouseArea {
+                                    id: delMa
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        if (!cell.it) return
+                                        Services.Aether.select(cell.index)
+                                        if (parent.armed) {
+                                            parent.armed = false
+                                            delDisarm.stop()
+                                            Services.Aether.deleteWallpaper(cell.it)
+                                        } else {
+                                            parent.armed = true
+                                            delDisarm.restart()
                                         }
                                     }
                                 }
@@ -353,7 +413,7 @@ Item {
                         anchors.margins: 8
                         height: extraT.implicitHeight + 8
                         width: extraT.implicitWidth + 16
-                        radius: 6
+                        radius: 12
                         color: Qt.rgba(Services.Colors.scrim.r, Services.Colors.scrim.g, Services.Colors.scrim.b, 0.62)
                         border.width: 1
                         border.color: Qt.rgba(1, 1, 1, 0.2)
@@ -384,12 +444,20 @@ Item {
                         anchors.margins: 8
                         width: 30
                         height: 30
-                        radius: 6
+                        radius: 15
                         color: Qt.rgba(Services.Colors.scrim.r, Services.Colors.scrim.g, Services.Colors.scrim.b, 0.55)
                         border.width: 1
                         border.color: Services.Aether.isFavorite(cell.it.path)
                             ? Services.Colors.accent
                             : Qt.rgba(1, 1, 1, 0.2)
+                        scale: favMa.pressed ? 0.9 : 1
+
+                        Behavior on scale {
+                            SpringAnimation {
+                                spring: Services.Motion.popSpring
+                                damping: Services.Motion.popDamping
+                            }
+                        }
                         Behavior on border.color { ColorAnimation { duration: Services.Motion.effectsFast; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.standardCurve } }
                         Widgets.MaterialIconSymbol {
                             anchors.centerIn: parent
@@ -400,7 +468,9 @@ Item {
                             iconSize: 17
                         }
                         MouseArea {
+                            id: favMa
                             anchors.fill: parent
+                            hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 if (!cell.it) return
@@ -569,6 +639,12 @@ Item {
         anchors.centerIn: grid
         spacing: 8
         visible: Services.Aether.viewModel.length === 0
+        Widgets.LoadingIndicator {
+            anchors.horizontalCenter: parent.horizontalCenter
+            visible: !Services.Aether.listLoaded
+            running: !Services.Aether.listLoaded
+            size: 34
+        }
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
             text: !Services.Aether.listLoaded ? root.loadingHint : root.emptyHint

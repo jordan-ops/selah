@@ -1,5 +1,6 @@
 import QtQuick
 import "../services" as Services
+import "../widgets" as Widgets
 
 // Aether's EDITOR tab: one wallpaper blown up, its palette underneath as a
 // table of named slots, and the semantic roles aether derives from it.
@@ -128,8 +129,8 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
         height: Math.max(280, Math.round(parent.height * 0.42))
-        color: "#000000"
-        radius: 8
+        color: Services.Colors.scrim
+        radius: 20
         clip: true
 
         Image {
@@ -218,27 +219,38 @@ Item {
             // small square icon buttons
             Repeater {
                 model: [
-                    { glyph: "👁", tip: "fit / fill" },
-                    { glyph: "✎", tip: "open externally" },
-                    { glyph: "💧", tip: "set as wallpaper" },
-                    { glyph: "⟳", tip: "re-extract" }
+                    { glyph: "aspect_ratio", tip: "fit / fill" },
+                    { glyph: "open_in_new", tip: "open externally" },
+                    { glyph: "wallpaper", tip: "set as wallpaper" },
+                    { glyph: "refresh", tip: "re-extract" }
                 ]
                 delegate: Rectangle {
                     required property var modelData
                     width: 34
                     height: 34
-                    radius: 7
+                    radius: 17
                     color: Qt.rgba(Services.Colors.scrim.r, Services.Colors.scrim.g, Services.Colors.scrim.b, 0.55)
                     border.width: 1
                     border.color: Qt.rgba(1, 1, 1, 0.22)
-                    Text {
+                    scale: edMa.pressed ? 0.9 : 1
+
+                    Behavior on scale {
+                        SpringAnimation {
+                            spring: Services.Motion.popSpring
+                            damping: Services.Motion.popDamping
+                        }
+                    }
+
+                    Widgets.MaterialIconSymbol {
                         anchors.centerIn: parent
-                        text: modelData.glyph
-                        color: "#e8e8e8"
-                        font.pixelSize: 14
+                        content: modelData.glyph
+                        iconSize: 17
+                        customColor: "#e8e8e8"
                     }
                     MouseArea {
+                        id: edMa
                         anchors.fill: parent
+                        hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             const it = root.aether.editorItem
@@ -259,23 +271,47 @@ Item {
             Rectangle {
                 width: extractT.implicitWidth + 26
                 height: 34
-                radius: 7
+                radius: 17
                 color: Services.Colors.accent
                 border.width: 1
                 border.color: Services.Colors.accent
                 readonly property bool busy: root.aether.extracting
                 opacity: busy ? 0.6 : 1
-                Text {
-                    id: extractT
+                scale: extractMa.pressed && !busy ? 0.94 : 1
+
+                Behavior on scale {
+                    SpringAnimation {
+                        spring: Services.Motion.popSpring
+                        damping: Services.Motion.popDamping
+                    }
+                }
+
+                Row {
                     anchors.centerIn: parent
-                    text: root.aether.extracting ? "extracting ..." : "Extract"
-                    color: Services.Colors.primaryText
-                    font.family: Services.Fonts.family
-                    font.pixelSize: 13
-                    font.bold: true
+                    spacing: 6
+
+                    Widgets.LoadingIndicator {
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: root.aether.extracting
+                        running: root.aether.extracting
+                        size: 15
+                        indicatorColor: Services.Colors.primaryText
+                    }
+
+                    Text {
+                        id: extractT
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: root.aether.extracting ? "extracting ..." : "Extract"
+                        color: Services.Colors.primaryText
+                        font.family: Services.Fonts.family
+                        font.pixelSize: 13
+                        font.bold: true
+                    }
                 }
                 MouseArea {
+                    id: extractMa
                     anchors.fill: parent
+                    hoverEnabled: true
                     cursorShape: root.aether.extracting
                         ? Qt.ArrowCursor : Qt.PointingHandCursor
                     onClicked: if (!root.aether.extracting) root.aether.reextract()
@@ -539,7 +575,7 @@ Item {
             Rectangle {
                 anchors.fill: parent
                 anchors.margins: 4
-                radius: 6
+                radius: 12
                 color: Qt.rgba(Services.Colors.text.r, Services.Colors.text.g,
                                Services.Colors.text.b, 0.04)
                 border.width: 1

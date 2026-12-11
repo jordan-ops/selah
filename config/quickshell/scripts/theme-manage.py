@@ -3,6 +3,7 @@
 
 usage: theme-manage.py delete <name>
        theme-manage.py rename <old> <new>
+       theme-manage.py delete-wallpaper <theme-or-empty> <absolute-path>
 
 Prints exactly one JSON object on stdout:
     {"ok": true,  "name": "<name after the op>", "applied": <bool>}
@@ -40,6 +41,8 @@ BTOP = HOME / ".config" / "btop" / "themes"
 SWITCH = HOME / ".config" / "quickshell" / "scripts" / "switch-theme.sh"
 
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+IMAGE_EXT = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".avif"}
+WALLPAPER_DIRS = [HOME / "Wallpapers", HOME / ".local" / "share" / "aether" / "wallpapers"]
 
 
 def say(doc):
@@ -97,6 +100,51 @@ def do_delete(name):
     say({"ok": True, "name": name, "applied": False})
 
 
+def do_delete_wallpaper(theme, path):
+    """Delete ONE wallpaper file (a theme's backgrounds/, or a standalone
+    library file when theme is ""). Guards, in order: the resolved file
+    must live inside the theme's backgrounds/ (or the standalone dirs),
+    be an image, not be the wallpaper the desktop is wearing, and not
+    be the theme's last image (switch-theme.sh needs one to land on)."""
+    p = Path(path)
+    if not p.is_absolute():
+        fail("wallpaper path must be absolute")
+    roots = []
+    if theme:
+        roots.append((resolve(theme, "wallpaper deletion") / "backgrounds").resolve())
+    roots += [r.resolve() for r in WALLPAPER_DIRS]
+    try:
+        target = p.resolve()
+    except OSError:
+        fail("could not resolve " + path)
+    # live check first, so the refusal names the real reason even when
+    # the caller passed no theme for a theme-owned file
+    try:
+        current = (STATE / "current-wallpaper").read_text().strip()
+    except OSError:
+        current = ""
+    if current:
+        try:
+            if Path(current).resolve() == target:
+                fail("that wallpaper is live — set another one first")
+        except OSError:
+            pass
+    root = next((r for r in roots if target.is_relative_to(r)), None)
+    if root is None:
+        fail("refusing to delete outside the wallpaper folders")
+    if not target.is_file():
+        fail("no such wallpaper")
+    if target.suffix.lower() not in IMAGE_EXT:
+        fail("not an image file")
+    if theme and root == roots[0]:
+        count = sum(1 for f in root.rglob("*")
+                    if f.is_file() and f.suffix.lower() in IMAGE_EXT)
+        if count <= 1:
+            fail("keep at least one wallpaper in " + theme)
+    target.unlink()
+    say({"ok": True, "name": theme, "deleted": target.name, "applied": False})
+
+
 def do_rename(old, new):
     src = resolve(old, "rename")
     dst = resolve(new, "rename")
@@ -149,7 +197,10 @@ def main(argv):
         do_delete(argv[1])
     if len(argv) == 3 and argv[0] == "rename":
         do_rename(argv[1], argv[2])
-    fail("usage: theme-manage.py delete <name> | rename <old> <new>")
+    if len(argv) == 3 and argv[0] == "delete-wallpaper":
+        do_delete_wallpaper(argv[1], argv[2])
+    fail("usage: theme-manage.py delete <name> | rename <old> <new>"
+         " | delete-wallpaper <theme-or-empty> <path>")
 
 
 if __name__ == "__main__":

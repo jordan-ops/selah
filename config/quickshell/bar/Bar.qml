@@ -2082,7 +2082,16 @@ Variants {
                                             visible: source.toString() !== ""
                                             fillMode: Image.PreserveAspectFit
                                             smooth: true
-                                            asynchronous: true
+                                            // MUST stay synchronous: this
+                                            // source is image://icon/*, and
+                                            // quickshell's IconImageProvider
+                                            // calls QIcon::pixmap() — GUI
+                                            // thread only. An async load runs
+                                            // it on QQuickPixmapReader and
+                                            // aborts the shell (__cxa_pure_
+                                            // virtual in QPlatformPixmap),
+                                            // which is the unlock crash.
+                                            asynchronous: false
                                             cache: true
                                         }
 

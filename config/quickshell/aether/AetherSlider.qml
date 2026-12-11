@@ -90,18 +90,25 @@ Item {
                     Behavior on color { ColorAnimation { duration: Services.Motion.effectsFast; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.standardCurve } }
                 }
 
+                // M3 slider thumb: a wide pill that grows taller while
+                // pressed (fill-from-default above keeps aether's own
+                // bipolar semantics — visual language only)
                 Rectangle {
                     id: handle
                     x: (track.width - width) * (root.value - root.min)
                        / Math.max(0.0001, root.max - root.min)
                     anchors.verticalCenter: parent.verticalCenter
-                    width: 13
-                    height: 13
-                    radius: 7
+                    width: 10
+                    height: root.pressed ? 26 : 20
+                    radius: 5
                     color: Services.Colors.accent
-                    border.color: Services.Colors.background
-                    border.width: 2
-                    // Press feedback
+
+                    Behavior on height {
+                        SpringAnimation {
+                            spring: Services.Motion.popSpring
+                            damping: Services.Motion.popDamping
+                        }
+                    }
                     Behavior on color { ColorAnimation { duration: Services.Motion.effectsFast; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.standardCurve } }
                 }
 

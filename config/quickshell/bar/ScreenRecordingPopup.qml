@@ -93,10 +93,21 @@ Rectangle {
         // Big elapsed display while recording, otherwise show setup/
         // processing/error state instead of pretending the recorder is
         // ready after a failure.
+        Row {
+            anchors.horizontalCenter: parent.horizontalCenter
+            spacing: 8
+
+            Widgets.LoadingIndicator {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: Services.ScreenRecording.starting
+                    || Services.ScreenRecording.processing
+                running: Services.ScreenRecording.starting
+                    || Services.ScreenRecording.processing
+                size: 18
+            }
+
         Text {
             font.family: Services.Fonts.family
-            width: parent.width
-            horizontalAlignment: Text.AlignHCenter
             text: Services.ScreenRecording.recording
                 ? Services.ScreenRecording.elapsedDisplay
                 : Services.ScreenRecording.starting
@@ -115,6 +126,7 @@ Rectangle {
                 || Services.ScreenRecording.lastError !== ""
                 ? Services.Colors.critical : Services.Colors.textMuted
             elide: Text.ElideRight
+        }
         }
 
         // ---------------- Capture target ----------------
@@ -139,11 +151,19 @@ Rectangle {
                         required property var modelData
                         width: (parent.width - 16) / 3
                         height: 30
-                        radius: 8
+                        radius: 15
                         property bool active: Services.ScreenRecording.captureTarget === modelData.key
                         color: active
                             ? Qt.rgba(Services.Colors.accent.r, Services.Colors.accent.g, Services.Colors.accent.b, 0.18)
-                            : Services.Colors.surface
+                            : Services.Colors.surfaceContainerHighest
+                        scale: capMa.pressed ? 0.94 : 1
+
+                        Behavior on scale {
+                            SpringAnimation {
+                                spring: Services.Motion.popSpring
+                                damping: Services.Motion.popDamping
+                            }
+                        }
 
                         Text {
                             font.family: Services.Fonts.family
@@ -153,7 +173,9 @@ Rectangle {
                             color: active ? Services.Colors.accent : Services.Colors.text
                         }
                         MouseArea {
+                            id: capMa
                             anchors.fill: parent
+                            hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: Services.ScreenRecording.setCaptureTarget(modelData.key)
                         }
@@ -177,10 +199,19 @@ Rectangle {
                 Rectangle {
                     width: (parent.width - 8) / 2
                     height: 30
-                    radius: 8
+                    radius: 15
                     color: Services.ScreenRecording.audioMic
                         ? Qt.rgba(Services.Colors.accent.r, Services.Colors.accent.g, Services.Colors.accent.b, 0.18)
-                        : Services.Colors.surface
+                        : Services.Colors.surfaceContainerHighest
+                    scale: micMa.pressed ? 0.94 : 1
+
+                    Behavior on scale {
+                        SpringAnimation {
+                            spring: Services.Motion.popSpring
+                            damping: Services.Motion.popDamping
+                        }
+                    }
+
                     Text {
                         font.family: Services.Fonts.family
                         anchors.centerIn: parent
@@ -188,16 +219,25 @@ Rectangle {
                         font.pixelSize: 11
                         color: Services.ScreenRecording.audioMic ? Services.Colors.accent : Services.Colors.text
                     }
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Services.ScreenRecording.toggleMic() }
+                    MouseArea { id: micMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Services.ScreenRecording.toggleMic() }
                 }
 
                 Rectangle {
                     width: (parent.width - 8) / 2
                     height: 30
-                    radius: 8
+                    radius: 15
                     color: Services.ScreenRecording.audioSystem
                         ? Qt.rgba(Services.Colors.accent.r, Services.Colors.accent.g, Services.Colors.accent.b, 0.18)
-                        : Services.Colors.surface
+                        : Services.Colors.surfaceContainerHighest
+                    scale: sysMa.pressed ? 0.94 : 1
+
+                    Behavior on scale {
+                        SpringAnimation {
+                            spring: Services.Motion.popSpring
+                            damping: Services.Motion.popDamping
+                        }
+                    }
+
                     Text {
                         font.family: Services.Fonts.family
                         anchors.centerIn: parent
@@ -205,7 +245,7 @@ Rectangle {
                         font.pixelSize: 11
                         color: Services.ScreenRecording.audioSystem ? Services.Colors.accent : Services.Colors.text
                     }
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Services.ScreenRecording.toggleSystem() }
+                    MouseArea { id: sysMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Services.ScreenRecording.toggleSystem() }
                 }
             }
         }
@@ -226,10 +266,19 @@ Rectangle {
             Rectangle {
                 width: parent.width
                 height: 30
-                radius: 8
+                radius: 15
                 color: Services.ScreenRecording.compress
                     ? Qt.rgba(Services.Colors.accent.r, Services.Colors.accent.g, Services.Colors.accent.b, 0.18)
-                    : Services.Colors.surface
+                    : Services.Colors.surfaceContainerHighest
+                scale: compMa.pressed ? 0.94 : 1
+
+                Behavior on scale {
+                    SpringAnimation {
+                        spring: Services.Motion.popSpring
+                        damping: Services.Motion.popDamping
+                    }
+                }
+
                 Text {
                     font.family: Services.Fonts.family
                     anchors.centerIn: parent
@@ -237,7 +286,7 @@ Rectangle {
                     font.pixelSize: 11
                     color: Services.ScreenRecording.compress ? Services.Colors.accent : Services.Colors.text
                 }
-                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Services.ScreenRecording.toggleCompress() }
+                MouseArea { id: compMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Services.ScreenRecording.toggleCompress() }
             }
         }
 
@@ -256,6 +305,15 @@ Rectangle {
                 color: Services.Colors.critical
                 border.width: 1
                 border.color: Qt.rgba(1, 1, 1, 0.22)
+                scale: startMa.pressed ? 0.94 : 1
+
+                Behavior on scale {
+                    SpringAnimation {
+                        spring: Services.Motion.popSpring
+                        damping: Services.Motion.popDamping
+                    }
+                }
+
                 Text {
                     font.family: Services.Fonts.family
                     anchors.centerIn: parent
@@ -264,23 +322,41 @@ Rectangle {
                     font.bold: true
                     color: Services.Colors.errorText
                 }
-                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { Services.ScreenRecording.startRecording(); Services.ScreenRecording.close(); } }
+                MouseArea { id: startMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { Services.ScreenRecording.startRecording(); Services.ScreenRecording.close(); } }
             }
 
             Rectangle {
                 visible: Services.ScreenRecording.recording
                 width: 100; height: 36; radius: 18
-                color: Services.Colors.surface
+                color: Services.Colors.surfaceContainerHighest
+                scale: stopMa.pressed ? 0.94 : 1
+
+                Behavior on scale {
+                    SpringAnimation {
+                        spring: Services.Motion.popSpring
+                        damping: Services.Motion.popDamping
+                    }
+                }
+
                 Text { font.family: Services.Fonts.family; anchors.centerIn: parent; text: "Stop"; font.pixelSize: 13; color: Services.Colors.text }
-                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Services.ScreenRecording.stopRecording() }
+                MouseArea { id: stopMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Services.ScreenRecording.stopRecording() }
             }
 
             Rectangle {
                 visible: Services.ScreenRecording.recording
                 width: 100; height: 36; radius: 18
                 color: Qt.rgba(0.5, 0.5, 0.5, 0.12)
-                Text { font.family: Services.Fonts.family; anchors.centerIn: parent; text: "Discard"; font.pixelSize: 13; color: Services.Colors.text_muted }
-                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Services.ScreenRecording.discardRecording() }
+                scale: discMa.pressed ? 0.94 : 1
+
+                Behavior on scale {
+                    SpringAnimation {
+                        spring: Services.Motion.popSpring
+                        damping: Services.Motion.popDamping
+                    }
+                }
+
+                Text { font.family: Services.Fonts.family; anchors.centerIn: parent; text: "Discard"; font.pixelSize: 13; color: Services.Colors.textMuted }
+                MouseArea { id: discMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Services.ScreenRecording.discardRecording() }
             }
         }
     }

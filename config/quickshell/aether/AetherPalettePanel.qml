@@ -68,7 +68,7 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        color: Services.Colors.surface
+        color: "transparent"   // the picker panel's own frost shows through
     }
 
     Flickable {
@@ -86,13 +86,23 @@ Item {
             spacing: 10
 
             // ---------------- Palette ----------------
-            Text {
-                text: "PALETTE"
-                color: Services.Colors.textMuted
-                font.family: Services.Fonts.family
-                font.pixelSize: 11
-                font.bold: true
-                font.letterSpacing: 1
+            Row {
+                spacing: 6
+                Widgets.MaterialIconSymbol {
+                    anchors.verticalCenter: parent.verticalCenter
+                    content: "palette"
+                    iconSize: 14
+                    customColor: Services.Colors.accent
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "PALETTE"
+                    color: Services.Colors.textMuted
+                    font.family: Services.Fonts.family
+                    font.pixelSize: 11
+                    font.bold: true
+                    font.letterSpacing: 1
+                }
             }
 
             Column {
@@ -103,11 +113,12 @@ Item {
                         model: 8
                         Rectangle {
                             id: swatchRect
-                            width: 31; height: 22; radius: 3
+                            width: 31; height: 22; radius: 8
                             color: root.swatchColor(index)
                             border.width: root.hotSwatch === index ? 2 : 1
                             border.color: root.hotSwatch === index
-                                ? Services.Colors.text : Services.Colors.low
+                                ? Services.Colors.text
+                                : Qt.rgba(Services.Colors.outlineVariant.r, Services.Colors.outlineVariant.g, Services.Colors.outlineVariant.b, 0.35)
                             // Hover lift and press feedback
                             Behavior on color { ColorAnimation { duration: Services.Motion.effectsFast; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.standardCurve } }
                             HoverHandler { onHoveredChanged: root.hotSwatch = hovered ? index : -1 }
@@ -119,11 +130,12 @@ Item {
                     Repeater {
                         model: 8
                         Rectangle {
-                            width: 31; height: 22; radius: 3
+                            width: 31; height: 22; radius: 8
                             color: root.swatchColor(index + 8)
                             border.width: root.hotSwatch === index + 8 ? 2 : 1
                             border.color: root.hotSwatch === index + 8
-                                ? Services.Colors.text : Services.Colors.low
+                                ? Services.Colors.text
+                                : Qt.rgba(Services.Colors.outlineVariant.r, Services.Colors.outlineVariant.g, Services.Colors.outlineVariant.b, 0.35)
                             HoverHandler { onHoveredChanged: root.hotSwatch = hovered ? index + 8 : -1 }
                         }
                     }
@@ -167,16 +179,26 @@ Item {
                 }
             }
 
-            Rectangle { width: parent.width; height: 1; color: Services.Colors.low; opacity: 0.4 }
+            Rectangle { width: parent.width; height: 1; color: Services.Colors.outlineVariant; opacity: 0.4 }
 
             // ---------------- Generate ----------------
-            Text {
-                text: "GENERATE"
-                color: Services.Colors.textMuted
-                font.family: Services.Fonts.family
-                font.pixelSize: 11
-                font.bold: true
-                font.letterSpacing: 1
+            Row {
+                spacing: 6
+                Widgets.MaterialIconSymbol {
+                    anchors.verticalCenter: parent.verticalCenter
+                    content: "auto_awesome"
+                    iconSize: 14
+                    customColor: Services.Colors.accent
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "GENERATE"
+                    color: Services.Colors.textMuted
+                    font.family: Services.Fonts.family
+                    font.pixelSize: 11
+                    font.bold: true
+                    font.letterSpacing: 1
+                }
             }
 
             Row {
@@ -184,9 +206,8 @@ Item {
                 Rectangle {   // extraction mode -> grouped menu
                     width: col.width - darkLight.width - 8
                     height: 34
-                    radius: 8
-                    color: Qt.rgba(Services.Colors.text.r, Services.Colors.text.g,
-                                   Services.Colors.text.b, 0.08)
+                    radius: 17
+                    color: Services.Colors.surfaceContainerHighest
                     border.color: Qt.rgba(Services.Colors.outlineVariant.r, Services.Colors.outlineVariant.g, Services.Colors.outlineVariant.b, 0.35)
                     border.width: 1
                     Text {
@@ -214,11 +235,10 @@ Item {
                 }
                 Rectangle {   // Dark / Light, aether's palette-mode switch
                     id: darkLight
-                    width: 104; height: 34; radius: 8
+                    width: 104; height: 34; radius: 17
                     // Subtle press feedback
                     Behavior on color { ColorAnimation { duration: Services.Motion.effectsFast; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.standardCurve } }
-                    color: Qt.rgba(Services.Colors.text.r, Services.Colors.text.g,
-                                   Services.Colors.text.b, 0.08)
+                    color: Services.Colors.surfaceContainerHighest
                     border.color: Qt.rgba(Services.Colors.outlineVariant.r, Services.Colors.outlineVariant.g, Services.Colors.outlineVariant.b, 0.35)
                     border.width: 1
                     Row {
@@ -228,7 +248,7 @@ Item {
                             delegate: Rectangle {
                                 required property var modelData
                                 width: 52; height: 34
-                                radius: 8
+                                radius: 14
                                 color: aether.lightMode === modelData.v
                                     ? Services.Colors.accent : "transparent"
                                 // Press feedback
@@ -237,7 +257,7 @@ Item {
                                     anchors.centerIn: parent
                                     text: modelData.l
                                     color: aether.lightMode === modelData.v
-                                        ? Services.Colors.background : Services.Colors.textMuted
+                                        ? Services.Colors.primaryText : Services.Colors.textMuted
                                     font.family: Services.Fonts.family
                                     font.pixelSize: 11
                                     font.bold: aether.lightMode === modelData.v
@@ -254,11 +274,10 @@ Item {
             }
 
             Rectangle {
-                width: col.width; height: 34; radius: 8
+                width: col.width; height: 34; radius: 17
                 color: aether.presetActive
                     ? Services.Colors.accent
-                    : Qt.rgba(Services.Colors.text.r, Services.Colors.text.g,
-                              Services.Colors.text.b, 0.08)
+                    : Services.Colors.surfaceContainerHighest
                     // Subtle press feedback
                     Behavior on color { ColorAnimation { duration: Services.Motion.effectsFast; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.standardCurve } }
                 border.color: Qt.rgba(Services.Colors.outlineVariant.r, Services.Colors.outlineVariant.g, Services.Colors.outlineVariant.b, 0.35)
@@ -287,12 +306,18 @@ Item {
                 }
             }
 
-            Rectangle { width: parent.width; height: 1; color: Services.Colors.low; opacity: 0.4 }
+            Rectangle { width: parent.width; height: 1; color: Services.Colors.outlineVariant; opacity: 0.4 }
 
             // ---------------- Adjust ----------------
             Row {
                 width: col.width
                 spacing: 8
+                Widgets.MaterialIconSymbol {
+                    anchors.verticalCenter: parent.verticalCenter
+                    content: "tune"
+                    iconSize: 14
+                    customColor: Services.Colors.accent
+                }
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
                     text: "ADJUST"
@@ -307,7 +332,7 @@ Item {
                 // item — and it has to be ONE item, or the two links end
                 // up on top of each other.
                 Item {
-                    width: Math.max(0, col.width - 30 - showT.width - resetT.width - 24)
+                    width: Math.max(0, col.width - 52 - showT.width - resetT.width - 24)
                     height: 1
                 }
                 Text {
@@ -418,8 +443,8 @@ Item {
     Rectangle {
         visible: root.menu === "modes"
         anchors.fill: parent
-        radius: 10
-        color: Services.Colors.background
+        radius: 20
+        color: Services.Colors.surfaceContainerHigh
         border.color: Services.Colors.accent
         border.width: 1
 
@@ -511,8 +536,8 @@ Item {
     Rectangle {
         visible: root.menu === "presets"
         anchors.fill: parent
-        radius: 10
-        color: Services.Colors.background
+        radius: 20
+        color: Services.Colors.surfaceContainerHigh
         border.color: Services.Colors.accent
         border.width: 1
 

@@ -449,6 +449,25 @@ Singleton {
         manageProc.running = true
     }
 
+    // Delete ONE wallpaper file — from the theme it lives in (group
+    // items) or the standalone library (theme ""). theme-manage.py
+    // re-validates the path against the wallpaper folders and refuses
+    // the live wallpaper and a theme's last image; the live check is
+    // repeated here so the refusal lands instantly, no process spawn.
+    function deleteWallpaper(it) {
+        if (managing) return
+        if (!it || !it.path) { say("select a wallpaper first"); return }
+        if (it.path === Wallpapers.current) {
+            say("that wallpaper is live — set another one first")
+            return
+        }
+        manageProc.op = "delete-wallpaper"
+        manageProc.argA = String(it.theme || "")
+        manageProc.argB = String(it.path)
+        managing = true
+        manageProc.running = true
+    }
+
     Process {
         id: manageProc
         property string op: "delete"
@@ -458,14 +477,19 @@ Singleton {
         running: false
         command: op === "rename"
             ? ["python3", root.manageScript, "rename", argA, argB]
-            : ["python3", root.manageScript, "delete", argA]
+            : op === "delete-wallpaper"
+              ? ["python3", root.manageScript, "delete-wallpaper", argA, argB]
+              : ["python3", root.manageScript, "delete", argA]
         stdout: StdioCollector {
             onStreamFinished: {
                 manageProc.parsed = true
                 try {
                     const d = JSON.parse(text)
                     if (!d.ok) { root.say(String(d.error || "that did not work")); return }
-                    if (manageProc.op === "delete") {
+                    if (manageProc.op === "delete-wallpaper") {
+                        root.say("deleted " + d.deleted
+                            + (manageProc.argA !== "" ? " from " + manageProc.argA : ""))
+                    } else if (manageProc.op === "delete") {
                         root.say("deleted " + manageProc.argA)
                         // Leaving a group you just deleted would keep drawing
                         // its cards until the rescan lands.

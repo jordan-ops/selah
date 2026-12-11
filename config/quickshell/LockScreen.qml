@@ -41,7 +41,12 @@ Item {
     // created per-screen by WlSessionLock below.
     visible: false
 
-    readonly property bool locked: lockRequested || sessionLock.locked || sessionLock.secure
+    // sessionLock is lockLoader.item (see the Loader below) — recreated
+    // per lock cycle, hence the null guards everywhere it's read
+    readonly property var sessionLock: lockLoader.item
+    readonly property bool locked: lockRequested
+        || (sessionLock && sessionLock.locked)
+        || (sessionLock && sessionLock.secure)
     readonly property string userName: Quickshell.env("USER") || Quickshell.env("LOGNAME")
 
     property bool lockRequested: false
@@ -370,7 +375,13 @@ Item {
             notifyMissingPam.running = true
             return false
         }
-        sessionLock.locked = true
+        // Fresh WlSessionLock object per cycle (Loader below): a reused
+        // one only ever maps its surfaces on the FIRST lock — the
+        // second lock engages at the protocol level (locked=true,
+        // auth works) but paints nothing. Destroying and recreating
+        // the lock+surface objects is what the protocol expects.
+        lockLoader.active = true
+        if (lockLoader.item) lockLoader.item.locked = true
         // Armed only now, past both gate checks: arm() re-probes for the
         // fingerprint reader and starts that stack if there is one. It
         // comes AFTER sessionLock.locked = true so a failed recheck can
@@ -385,11 +396,13 @@ Item {
     }
 
     function finishUnlock() {
-        if (!lockRequested && !sessionLock.locked) return
+        if (!lockRequested && !(sessionLock && sessionLock.locked)) return
 
         lockRequested = false
         resetAuthenticationState()
-        sessionLock.locked = false
+        // destroying the lock object is the unlock (and the teardown
+        // that makes the NEXT lock get fresh surfaces)
+        lockLoader.active = false
         logEvent("unlocked")
     }
 
@@ -409,48 +422,67 @@ Item {
         auth.clearFailure()
     }
 
-    WlSessionLock {
-        id: sessionLock
-        locked: false
+    // The session lock itself, RECREATED every cycle: ext-session-lock
+    // surfaces are single-use (a lock object destroyed on unlock, new
+    // surfaces per acquisition), but a long-lived WlSessionLock object
+    // in Quickshell 0.3 keeps its first surfaces — re-locking engaged
+    // at the protocol level yet painted nothing ("works only once",
+    // auth still succeeding blind). Loading a fresh lock here on
+    // beginLock and destroying it on unlock is the protocol's own
+    // lifecycle and sidesteps the stale-surface reuse entirely.
+    Loader {
+        id: lockLoader
+        active: false
+        sourceComponent: compSessionLock
+    }
 
-        onLockStateChanged: {
-            root.logEvent("session-locked=" + locked)
+    Component {
+        id: compSessionLock
 
-            if (locked) {
-                Qt.callLater(root.focusPassword)
-            } else if (root.lockRequested) {
-                // compositor dropped the lock under us — resync instead of
-                // leaving lockRequested stuck true
-                root.lockRequested = false
-                root.resetAuthenticationState()
-            }
-        }
+        WlSessionLock {
+            locked: false
 
-        WlSessionLockSurface {
-            id: lockSurface
-            // shows through while the wallpaper decodes, and is the whole
-            // backdrop if there is no wallpaper set at all
-            color: Services.Colors.background
+            onLockStateChanged: {
+                root.logEvent("session-locked=" + locked)
 
-            onVisibleChanged: {
-                if (visible) Qt.callLater(root.focusPassword)
-            }
-
-            // The chosen style draws the backdrop AND its layout; the
-            // surface only supplies the canvas (and the fallback colour
-            // while the wallpaper decodes). Focus requests reach the
-            // field inside the component through root.focusPassword().
-            Loader {
-                id: styleLoader
-                anchors.fill: parent
-                sourceComponent: root.styleComponent
-                onLoaded: if (item && root.lockRequested) Qt.callLater(item.focusField)
-                // hand root a scope-safe handle (see styleLoaderRef)
-                Component.onCompleted: root.styleLoaderRef = styleLoader
-                Component.onDestruction: if (root.styleLoaderRef === styleLoader)
-                    root.styleLoaderRef = null
+                if (locked) {
+                    Qt.callLater(root.focusPassword)
+                } else if (root.lockRequested) {
+                    // compositor dropped the lock under us — resync instead of
+                    // leaving lockRequested stuck true, and tear the dead
+                    // lock object down so the next beginLock starts fresh
+                    root.lockRequested = false
+                    root.resetAuthenticationState()
+                    lockLoader.active = false
+                }
             }
 
+            WlSessionLockSurface {
+                id: lockSurface
+                // shows through while the wallpaper decodes, and is the whole
+                // backdrop if there is no wallpaper set at all
+                color: Services.Colors.background
+
+                onVisibleChanged: {
+                    if (visible) Qt.callLater(root.focusPassword)
+                }
+
+                // The chosen style draws the backdrop AND its layout; the
+                // surface only supplies the canvas (and the fallback colour
+                // while the wallpaper decodes). Focus requests reach the
+                // field inside the component through root.focusPassword().
+                Loader {
+                    id: styleLoader
+                    anchors.fill: parent
+                    sourceComponent: root.styleComponent
+                    onLoaded: if (item && root.lockRequested) Qt.callLater(item.focusField)
+                    // hand root a scope-safe handle (see styleLoaderRef)
+                    Component.onCompleted: root.styleLoaderRef = styleLoader
+                    Component.onDestruction: if (root.styleLoaderRef === styleLoader)
+                        root.styleLoaderRef = null
+                }
+
+            }
         }
     }
 
@@ -541,7 +573,7 @@ Item {
             return JSON.stringify({
                 locked: root.locked,
                 requested: root.lockRequested,
-                secure: sessionLock.secure,
+                secure: !!(sessionLock && sessionLock.secure),
                 passwordPam: root.passwordPamConfigured,
                 fingerprintReady: auth.fingerprintReady,
                 fingerprintActive: auth.fingerprintActive,
