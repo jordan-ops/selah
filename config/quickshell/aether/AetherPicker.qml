@@ -381,65 +381,23 @@ Variants {
                             }
                         }
 
-                        // M3 segmented button group — tonal container pill,
-                        // accent pill for the active segment
-                        Rectangle {
+                        // M3 connected button group (kit component — the
+                        // same expand/compress + corner-morph animation
+                        // as the Settings choice groups)
+                        Widgets.M3ButtonGroup {
                             height: 36
-                            radius: 18
-                            color: Services.Colors.surfaceContainerHighest
-                            width: segRow.implicitWidth + 6
-
-                            Row {
-                                id: segRow
-                                anchors.centerIn: parent
-                                spacing: 2
-                                Repeater {
-                                    model: [
-                                        { l: "Themes",    v: "themes" },
-                                        { l: "Local",     v: "local" },
-                                        { l: "Wallhaven", v: "wallhaven" },
-                                        { l: "Editor",    v: "editor" }
-                                    ]
-                                    delegate: Rectangle {
-                                        required property var modelData
-                                        width: segT.implicitWidth + 26
-                                        height: 30
-                                        radius: 15
-                                        readonly property bool on: win.aether.view === modelData.v
-                                        color: on ? Services.Colors.accent
-                                            : segMa.containsMouse
-                                              ? Qt.rgba(Services.Colors.text.r, Services.Colors.text.g,
-                                                        Services.Colors.text.b, 0.08)
-                                              : "transparent"
-
-                                        Behavior on color {
-                                            ColorAnimation {
-                                                duration: Services.Motion.effectsFast
-                                                easing.type: Easing.BezierSpline
-                                                easing.bezierCurve: Services.Motion.standardCurve
-                                            }
-                                        }
-
-                                        Text {
-                                            id: segT
-                                            anchors.centerIn: parent
-                                            text: modelData.l
-                                            color: on ? Services.Colors.primaryText
-                                                      : Services.Colors.textMuted
-                                            font.family: Services.Fonts.family
-                                            font.pixelSize: 12
-                                            font.bold: on
-                                        }
-                                        MouseArea {
-                                            id: segMa
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: win.aether.setView(modelData.v)
-                                        }
-                                    }
-                                }
-                            }
+                            model: [
+                                { value: "themes",    label: "Themes" },
+                                { value: "local",     label: "Local" },
+                                { value: "wallhaven", label: "Wallhaven" },
+                                { value: "editor",    label: "Editor" }
+                            ]
+                            activeColor: Services.Colors.accent
+                            activeTextColor: Services.Colors.primaryText
+                            inactiveColor: Services.Colors.surfaceContainerHighest
+                            inactiveTextColor: Services.Colors.textMuted
+                            activeCheck: function(v) { return win.aether.view === v }
+                            onSegmentClicked: function(v) { win.aether.setView(v) }
                         }
                     }
 

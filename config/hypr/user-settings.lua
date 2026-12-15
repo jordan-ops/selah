@@ -8,11 +8,11 @@ hl.config({
         float_gaps = 1,
     },
     decoration = {
-        rounding = 8,
+        rounding = 0,
         active_opacity = 1,
         inactive_opacity = 1,
         blur = {
-            enabled = false,
+            enabled = true,
             vibrancy = 0.5,
         },
     },

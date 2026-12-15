@@ -50,6 +50,36 @@ Item {
     readonly property string userName: Quickshell.env("USER") || Quickshell.env("LOGNAME")
 
     property bool lockRequested: false
+    // One stranded-lock recovery (clear_crashed_lockscreen → beginLock)
+    // per lock cycle. Cleared on a real lock or a real unlock, so a lock
+    // that keeps failing can't spin the clear → beginLock → fail → clear
+    // loop forever; the give-up path logs instead.
+    property bool lockRecoveryUsed: false
+    // Set at the start of this tree's teardown (reload/quit) so the
+    // lock-state handlers never write into a dying object graph.
+    property bool lockTearingDown: false
+    // One automatic quickshell-restart repair per process (see
+    // lockWatchProbe's persistent-failure branch) — never a loop.
+    property bool lockAutoRepairUsed: false
+
+    // quickshell destroys this whole tree on every config reload —
+    // including while the session is locked. Destroying WlSessionLock
+    // while locked leaves its PROCESS-GLOBAL manager holding the lock
+    // forever: every later lock fails "Failed to acquire session lock"
+    // until qs restarts, and the compositor stays locked with no UI —
+    // the exact stranded session this file exists to prevent (seen
+    // 01:05:18: reload during a lock → recovery ran → acquire failed).
+    // Unlock HERE, before any child is destroyed, so
+    // ext_session_lock_v1.unlock_and_destroy goes out with every object
+    // intact (~WlSessionLock's own error text sanctions
+    // Component.onDestruction for exactly this). Trade-off: a reload or
+    // clean quit while locked fails OPEN. A real crash never runs QML
+    // destructors, so crash-while-locked still fails CLOSED and the
+    // startup stranded-lock check recovers it in a fresh process.
+    Component.onDestruction: {
+        lockTearingDown = true
+        if (sessionLock && sessionLock.locked) sessionLock.locked = false
+    }
 
     // ——————— auth state, read straight out of LockAuth ———————
     // The styles (lock/*.qml) and the settings preview keep the exact
@@ -58,6 +88,8 @@ Item {
     readonly property bool passwordPamConfigured: auth.passwordConfigured
     readonly property bool authenticatingPassword: auth.passwordActive
     readonly property bool fingerprintActive: auth.fingerprintActive
+    readonly property bool fingerprintAvailable: auth.fingerprintAvailable
+    readonly property bool fingerprintExhausted: auth.fingerprintExhausted
     readonly property string authHint: auth.hint
     readonly property string failureMessage: auth.statusText
     readonly property int failedAttempts: auth.failedAttempts
@@ -312,8 +344,8 @@ Item {
         switch (Services.Settings.lockStyle) {
         case "card":     return compCard
         case "minimal":  return compMinimal
+        case "center":   return compCenter
         case "magazine": return compMagazine
-        case "clock":    return compClock
         default:         return compClassic
         }
     }
@@ -321,8 +353,8 @@ Item {
     Component { id: compClassic;  Lock.Classic  { lock: root } }
     Component { id: compCard;     Lock.Card     { lock: root } }
     Component { id: compMinimal;  Lock.Minimal  { lock: root } }
+    Component { id: compCenter;   Lock.Center   { lock: root } }
     Component { id: compMagazine; Lock.Magazine { lock: root } }
-    Component { id: compClock;    Lock.Clock    { lock: root } }
 
     // one clock for every style — the date line and the settings preview
     // both read it through `lock.now`
@@ -351,6 +383,13 @@ Item {
     }
 
     function beginLock() {
+        // a shrink still playing from a just-finished unlock: kill it
+        // and its lock object so the fresh Loader below starts clean
+        if (exiting) {
+            exitAnim.stop()
+            exiting = false
+            lockLoader.active = false
+        }
         // FAILSAFE gate (see LockAuth's FileView): never engage the lock
         // without assets/pam.d/passwd — a locked session that can't
         // authenticate is TTY-recovery-only.
@@ -392,16 +431,95 @@ Item {
         // lock surface — their input loop can never see the keystrokes
         // now (they go to the lock), so nothing else would stop them.
         Services.Screensaver.stopRunner()
+        // The compositor confirms the lock asynchronously. If it never
+        // does, lockRequested must not sit true forever — see
+        // lockAcquireWatch for what that zombie costs.
+        lockAcquireWatch.restart()
         return true
     }
 
+    // Shrink-to-pill exit: styles that set shrinkOnUnlock (Center)
+    // scale the whole surface down toward the bar before the protocol
+    // unlock lands — the reverse of the pill morph that opened it.
+    property bool exiting: false
+
+    ParallelAnimation {
+        id: exitAnim
+        // scale about the loader's top-left, translating so the
+        // fullscreen surface collapses into the pill rect (top-centre,
+        // ~240×30 at rest): x lands the content centre on the pill's
+        // centre. Endpoints are bindings — evaluated when it starts.
+        NumberAnimation {
+            target: root.styleLoaderRef
+            property: "scale"
+            to: 0.06
+            duration: Services.Motion.emphasizedExit
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Services.Motion.emphasizedAccelerate
+        }
+        // translation rides a Translate transform (not x/y — anchors
+        // would fight those); transform[0] is that Translate
+        NumberAnimation {
+            target: root.styleLoaderRef ? root.styleLoaderRef.transform[0] : null
+            property: "x"
+            to: root.styleLoaderRef
+                ? (root.styleLoaderRef.width / 2) * (1 - 0.06) : 0
+            duration: Services.Motion.emphasizedExit
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Services.Motion.emphasizedAccelerate
+        }
+        NumberAnimation {
+            target: root.styleLoaderRef ? root.styleLoaderRef.transform[0] : null
+            property: "y"
+            to: 10 * (1 - 0.06)
+            duration: Services.Motion.emphasizedExit
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Services.Motion.emphasizedAccelerate
+        }
+        NumberAnimation {
+            target: root.styleLoaderRef
+            property: "opacity"
+            to: 0
+            duration: Services.Motion.emphasizedExit
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Services.Motion.emphasizedAccelerate
+        }
+        onStopped: {
+            root.exiting = false
+            if (root.sessionLock) root.sessionLock.locked = false
+            lockLoader.active = false
+            root.logEvent("unlocked")
+        }
+    }
+
     function finishUnlock() {
+        if (exiting) return
         if (!lockRequested && !(sessionLock && sessionLock.locked)) return
 
         lockRequested = false
         resetAuthenticationState()
-        // destroying the lock object is the unlock (and the teardown
-        // that makes the NEXT lock get fresh surfaces)
+        lockAcquireWatch.stop()
+        lockRecoveryUsed = false
+        const item = styleLoaderRef ? styleLoaderRef.item : null
+        if (item && item.shrinkOnUnlock) {
+            // shrink first, protocol-unlock when it lands (onStopped
+            // above) — the session stays locked through the animation,
+            // exactly like a morphing pill mode closing
+            exiting = true
+            exitAnim.start()
+            return
+        }
+        // Unlock the PROTOCOL first: setting locked=false sends
+        // ext_session_lock_v1.unlock_and_destroy — the only request that
+        // actually releases the session. Destroying the object while it
+        // is still locked (what this used to do, believing destruction
+        // WAS the unlock) notifies the compositor of nothing: it keeps
+        // the session locked with a frozen lock surface the desktop can't
+        // get past, and quickshell's process-global lock manager keeps
+        // the dead lock marked active, so every later lock fails with
+        // "Failed to acquire session lock" until qs restarts. That pair
+        // is the bug behind "recovery script after every single lock".
+        if (sessionLock) sessionLock.locked = false
         lockLoader.active = false
         logEvent("unlocked")
     }
@@ -413,6 +531,13 @@ Item {
     function submitPassword(value) {
         if (!lockRequested) return
         auth.submit(value)
+    }
+
+    // lock-field retry button: restart the fingerprint stack after it
+    // timed out / exhausted its scans and handed off to the password
+    function retryFingerprint() {
+        if (!lockRequested) return
+        auth.retryFingerprint()
     }
 
     // Escape in the field: drop the transient "Authentication failed"
@@ -446,14 +571,57 @@ Item {
                 root.logEvent("session-locked=" + locked)
 
                 if (locked) {
+                    // `locked` only means the LOCAL manager took the
+                    // lock; the compositor's confirmation is `secure`
+                    // (see the header: "set to true once the compositor
+                    // has confirmed all screens are covered"). Keep the
+                    // watch armed until then — stopping it here reopened
+                    // the hole where the compositor sends `finished`
+                    // instead, quickshell releases the lock with NO
+                    // lockStateChanged, and lockRequested sat true with
+                    // no UI: the zombie state.
+                    lockAcquireWatch.restart()
+                    root.lockRecoveryUsed = false
                     Qt.callLater(root.focusPassword)
-                } else if (root.lockRequested) {
+                } else if (root.lockRequested && !root.lockTearingDown) {
                     // compositor dropped the lock under us — resync instead of
                     // leaving lockRequested stuck true, and tear the dead
                     // lock object down so the next beginLock starts fresh
                     root.lockRequested = false
                     root.resetAuthenticationState()
                     lockLoader.active = false
+                }
+            }
+
+            // The compositor's `finished` (ext_session_lock_v1) arrives
+            // here, NOT in onLockStateChanged: SessionLockManager emits
+            // unlocked → this signal, and only THEN does WlSessionLock's
+            // own unlock slot run — with no lockStateChanged at all.
+            // Without this handler, a compositor-dropped lock left
+            // lockRequested true with the surfaces already gone: the
+            // zombie state the acquisition watchdog then had to clean
+            // up 5 s later (or never, if the probe was skipped).
+            onSecureStateChanged: {
+                root.logEvent("session-secure=" + secure)
+
+                if (secure) {
+                    // compositor confirmed all screens covered — the
+                    // lock is fully engaged; stand the watchdog down.
+                    lockAcquireWatch.stop()
+                    root.lockRecoveryUsed = false
+                } else if (root.lockRequested && !root.lockTearingDown) {
+                    // deferred: WlSessionLock's unlock slot is connected
+                    // to this same signal AFTER this handler, so tearing
+                    // down now would destroy the object while its
+                    // manager still holds the lock (the destructor
+                    // warning + a stranded session). Let the slot run
+                    // first, then drop the loader for a fresh object on
+                    // the next beginLock.
+                    root.logEvent("lock-failed: compositor finished the lock; state reset")
+                    root.lockRequested = false
+                    root.resetAuthenticationState()
+                    lockAcquireWatch.stop()
+                    Qt.callLater(() => { lockLoader.active = false })
                 }
             }
 
@@ -474,6 +642,11 @@ Item {
                 Loader {
                     id: styleLoader
                     anchors.fill: parent
+                    // shrink-to-pill exit scales about the top-left and
+                    // translates so the surface collapses into the pill
+                    // rect at top-centre (see exitAnim's Translate ends)
+                    transformOrigin: Item.TopLeft
+                    transform: [Translate { }]
                     sourceComponent: root.styleComponent
                     onLoaded: if (item && root.lockRequested) Qt.callLater(item.focusField)
                     // hand root a scope-safe handle (see styleLoaderRef)
@@ -521,10 +694,14 @@ Item {
             "m=json.loads(subprocess.run(['hyprctl','-j','monitors'],capture_output=True,text=True).stdout);" +
             "sys.exit(0 if any('LOCK' in (x.get('solitaryBlockedBy') or []) for x in m) else 1)"]
         onExited: exitCode => {
-            if (exitCode === 0 && !root.locked) {
-                root.logEvent("lock-stranded: recovering")
-                clearCrashedLock.running = true   // beginLock only AFTER the clear exits
+            if (exitCode !== 0 || root.locked) return
+            if (root.lockRecoveryUsed) {
+                root.logEvent("lock-stranded: recovery already tried this cycle; giving up until next lock")
+                return
             }
+            root.lockRecoveryUsed = true
+            root.logEvent("lock-stranded: recovering")
+            clearCrashedLock.running = true   // beginLock only AFTER the clear exits
         }
     }
 
@@ -547,6 +724,112 @@ Item {
         }
     }
 
+    // ——————— lock acquisition watchdog ———————
+    // beginLock() returns true once the request is SENT; the compositor's
+    // confirmation comes later, and quickshell's failure paths ("Failed to
+    // acquire session lock", compositor sends finished) emit no signal the
+    // QML side can see. One failed lock used to leave lockRequested stuck
+    // true forever: the shell reported "locked" while showing no lock UI,
+    // the idle chain skipped (it checks !root.locked), Super+L answered
+    // "already-locked" — a zombie-locked shell that only a qs restart
+    // cleared. So after 5 s without confirmation, ask the compositor what
+    // is actually going on (same probe as strandedLockCheck) and only then
+    // touch state — never reset while the compositor may hold our lock,
+    // which would fail OPEN.
+    Timer {
+        id: lockAcquireWatch
+        interval: 5000
+        onTriggered: {
+            if (!root.lockRequested) return
+            if (sessionLock && sessionLock.secure) return
+            lockWatchProbe.running = true
+        }
+    }
+
+    Process {
+        id: lockWatchProbe
+        command: ["python3", "-c",
+            "import json,subprocess,sys;" +
+            "try:" +
+            " m=json.loads(subprocess.run(['hyprctl','-j','monitors'],capture_output=True,text=True,timeout=5).stdout)" +
+            "except Exception:" +
+            " sys.exit(2);" +   // probe failed: UNKNOWN — never reset on it
+            "sys.exit(0 if any('LOCK' in (x.get('solitaryBlockedBy') or []) for x in m) else 1)"]
+        onExited: exitCode => {
+            if (!root.lockRequested) return
+            if (sessionLock && sessionLock.secure) return
+
+            if (exitCode === 2) {
+                // hyprctl missing/timed out — we don't know the
+                // compositor's state, so touch nothing: resetting on
+                // a failed probe could tear down a lock the compositor
+                // is holding (fail OPEN).
+                root.logEvent("lock-watch: compositor probe failed; leaving lock alone")
+                return
+            }
+
+            if (exitCode === 0) {
+                if (sessionLock && sessionLock.locked) {
+                    // compositor locked and the local lock object is
+                    // alive: the confirmation is merely slow (first GL
+                    // frame on this GPU). The lock UI and auth work off
+                    // the local state, so the session is usable — wait.
+                    root.logEvent("lock-watch: compositor locked, confirmation pending; leaving lock alone")
+                    return
+                }
+                // compositor locked but WE hold no lock: a stranded lock
+                // from a dead client. Recover — clear then re-engage —
+                // but at most once per lock cycle.
+                if (root.lockRecoveryUsed) {
+                    root.logEvent("lock-failed: stranded compositor lock and recovery already used; state reset")
+                    root.lockRequested = false
+                    root.resetAuthenticationState()
+                    lockLoader.active = false
+                    return
+                }
+                root.lockRecoveryUsed = true
+                root.logEvent("lock-stranded: recovering from failed lock")
+                root.lockRequested = false
+                root.resetAuthenticationState()
+                lockLoader.active = false
+                clearCrashedLock.running = true   // clear → beginLock
+                return
+            }
+
+            // compositor not locked: nothing can fail open. Reset the
+            // state machine cleanly so the next idle cycle (or Super+L)
+            // starts from scratch instead of hitting "already-locked".
+            root.logEvent("lock-failed: compositor never confirmed; state reset")
+            root.lockRequested = false
+            root.resetAuthenticationState()
+            if (sessionLock) sessionLock.locked = false
+            lockLoader.active = false
+            // Second consecutive failure = quickshell's process-global
+            // lock manager is poisoned (only a qs restart clears it —
+            // see hyprlock-fix's step 4). Repair ONCE per process,
+            // automatically: this is the "never run a script after
+            // locking again" guarantee. lockRecoveryUsed survives a
+            // failed lock (it is only cleared by a confirmed lock or a
+            // real unlock), so attempt #2 escalates.
+            if (root.lockRecoveryUsed && !root.lockAutoRepairUsed) {
+                root.lockAutoRepairUsed = true
+                root.logEvent("lock-failed: persistent — running hyprlock-fix fix (auto-repair)")
+                lockAutoRepair.running = true
+            } else {
+                root.lockRecoveryUsed = true
+            }
+        }
+    }
+
+    // One-shot auto-repair: hyprlock-fix fix restarts qs with a derived
+    // Wayland env when the log shows failed lock acquisitions. The
+    // process dies with it; the new instance starts clean (and its own
+    // stranded-lock check runs first).
+    Process {
+        id: lockAutoRepair
+        command: ["hyprlock-fix", "fix"]
+    }
+
     Process {
         id: notifyMissingPam
         command: ["hyprctl", "notify", "3", "6000", "rgba(ff5555ee)",
@@ -561,6 +844,14 @@ Item {
             if (root.locked) return "already-locked"
             if (!root.beginLock()) return "missing-pam"
             return "ok"
+        }
+
+        // remote unlock: same path a successful password takes
+        // (unlock protocol first, then tear the loader down)
+        function unlock(): string {
+            if (!root.locked && !root.lockRequested) return "not-locked"
+            root.finishUnlock()
+            return "unlocking"
         }
 
         // diagnostic: replay the watchdog's rearm path on demand

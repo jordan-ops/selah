@@ -39,8 +39,8 @@ end)
 -- hl.permission("/usr/(bin|local/bin)/hyprpm", "plugin", "allow")
 
 -- selah-cursor:start (managed by scripts/set-cursor.sh — do not edit between markers)
-hl.env("XCURSOR_THEME", "GoogleDot-Blue")
-hl.env("HYPRCURSOR_THEME", "GoogleDot-Blue")
+hl.env("XCURSOR_THEME", "Bibata-Modern-Classic")
+hl.env("HYPRCURSOR_THEME", "Bibata-Modern-Classic")
 hl.env("XCURSOR_SIZE", "20")
 hl.env("HYPRCURSOR_SIZE", "20")
 -- selah-cursor:end

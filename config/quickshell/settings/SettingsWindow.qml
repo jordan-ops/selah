@@ -1758,7 +1758,9 @@ FocusScope {
                                 readonly property bool selected: app.choiceValue(row.e) === modelData.value
                                 height: 28
                                 radius: selected ? 14 : (optMouse.pressed ? 6 : 10)
-                                width: optLabel.width + 24
+                                // selected chip grows a check slot (the
+                                // M3ButtonGroup companion animation)
+                                width: optLabel.width + (selected ? 42 : 24)
                                 color: selected ? Services.Colors.accent
                                     : (optMouse.containsMouse ? Services.Colors.surfaceContainerHighest
                                                               : Services.Colors.surface)
@@ -1766,6 +1768,9 @@ FocusScope {
                                 Accessible.role: Accessible.Button
                                 Accessible.name: row.e.label + ": " + modelData.label
 
+                                Behavior on width {
+                                    NumberAnimation { duration: Services.Motion.effectsFast; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.standardCurve }
+                                }
                                 Behavior on radius {
                                     NumberAnimation { duration: Services.Motion.effectsFast; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.standardCurve }
                                 }
@@ -1780,20 +1785,42 @@ FocusScope {
                                     }
                                 }
 
-                                Text {
-                                    font.family: Services.Fonts.family
-                                    id: optLabel
+                                Row {
                                     anchors.centerIn: parent
-                                    text: modelData.label
-                                    font.pixelSize: 12
-                                    font.bold: selected
-                                    color: parent.selected ? Services.Colors.primaryText : Services.Colors.textMuted
+                                    spacing: 4
 
-                                    Behavior on color {
-                                        ColorAnimation {
-                                            duration: Services.Motion.effectsFast
-                                            easing.type: Easing.BezierSpline
-                                            easing.bezierCurve: Services.Motion.emphasizedDecelerate
+                                    Widgets.MaterialIconSymbol {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        visible: selected
+                                        content: "check"
+                                        iconSize: 14
+                                        fill: selected ? 1 : 0
+                                        customColor: Services.Colors.primaryText
+
+                                        Behavior on fill {
+                                            NumberAnimation {
+                                                duration: Services.Motion.effects
+                                                easing.type: Easing.BezierSpline
+                                                easing.bezierCurve: Services.Motion.standardCurve
+                                            }
+                                        }
+                                    }
+
+                                    Text {
+                                        font.family: Services.Fonts.family
+                                        id: optLabel
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: modelData.label
+                                        font.pixelSize: 12
+                                        font.bold: selected
+                                        color: parent.parent.selected ? Services.Colors.primaryText : Services.Colors.textMuted
+
+                                        Behavior on color {
+                                            ColorAnimation {
+                                                duration: Services.Motion.effectsFast
+                                                easing.type: Easing.BezierSpline
+                                                easing.bezierCurve: Services.Motion.emphasizedDecelerate
+                                            }
                                         }
                                     }
                                 }

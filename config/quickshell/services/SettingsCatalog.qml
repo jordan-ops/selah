@@ -964,12 +964,12 @@ Singleton {
             "label": "Magazine",
             "value": "magazine"
         }, {
-            "label": "Clock",
-            "value": "clock"
+            "label": "Center",
+            "value": "center"
         }],
         "label": "Lock screen style",
         "description": "The layout shown while locked · the card previews the real one",
-        "keywords": "lock screen style layout look design version classic card stacked blob giant digits magazine clock widget quickshell"
+        "keywords": "lock screen style layout look design version classic card stacked blob giant digits magazine editorial center widget quickshell"
     }, {
         "id": "lkNow",
         "page": "lock",

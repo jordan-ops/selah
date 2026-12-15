@@ -119,7 +119,7 @@ Singleton {
     // original layout rather than to a blank lock surface.
     readonly property string lockStyle: {
         const v = String(values["lock.style"] || "")
-        return ["classic", "card", "minimal", "magazine", "clock"].indexOf(v) >= 0
+        return ["classic", "card", "minimal", "magazine", "center"].indexOf(v) >= 0
             ? v : "classic"
     }
     // which screensaver style idle hands get — "flip" is FlipClock.qml

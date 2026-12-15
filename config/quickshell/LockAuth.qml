@@ -192,6 +192,15 @@ Item {
         fingerprintActive = true
     }
 
+    // User-invoked second chance: the print stack timed out or used
+    // its 3 scans and handed off to the password — the lock field's
+    // retry button clears the exhausted flag and starts a fresh stack.
+    function retryFingerprint() {
+        if (!armed || !fingerprintAvailable || passwordActive || fprintPam.active) return
+        fingerprintExhausted = false
+        startFingerprint()
+    }
+
     // The print stack is over (failed / errored / timed out / user took
     // over) — the password field is next. Idempotent by design: PAM
     // emits error() and THEN completed(Error), so this is called twice.

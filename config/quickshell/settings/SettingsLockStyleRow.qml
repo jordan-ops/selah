@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import "../services" as Services
 import "../lock" as Lock
+import "../widgets" as Widgets
 
 // `lockstyle` row — the hero of Settings ▸ Lock screen.
 //
@@ -46,6 +47,10 @@ Item {
         failureMessage: "",
         focusPassword: function () {},
         submitPassword: function () {},
+        // preview shows the field's fingerprint-retry button state
+        fingerprintAvailable: true,
+        fingerprintExhausted: true,
+        retryFingerprint: function () {},
         // the preview has no auth behind it — same shape as LockScreen's
         // read-only bindings onto LockAuth, so the components bind
         // against the same property set either way
@@ -57,7 +62,7 @@ Item {
         case "card":     return compCard
         case "minimal":  return compMinimal
         case "magazine": return compMagazine
-        case "clock":    return compClock
+        case "center":   return compCenter
         default:         return compClassic
         }
     }
@@ -66,7 +71,7 @@ Item {
     Component { id: compCard;     Lock.Card     { lock: root.mock; interactive: false } }
     Component { id: compMinimal;  Lock.Minimal  { lock: root.mock; interactive: false } }
     Component { id: compMagazine; Lock.Magazine { lock: root.mock; interactive: false } }
-    Component { id: compClock;    Lock.Clock    { lock: root.mock; interactive: false } }
+    Component { id: compCenter;   Lock.Center   { lock: root.mock; interactive: false } }
 
     // row math, same rule as SettingsSwatchGrid: the label zone ends at
     // y=50, the card starts there, 8 px pad below → row(64 + extra) =
@@ -124,12 +129,33 @@ Item {
                     && String(modelData.value)
                        === String(Services.Settings.get(root.e.settingsKey, ""))
                 height: 28
-                radius: 14
-                width: chipLabel.width + 26
+                radius: selected ? 14 : (chipMouse.pressed ? 6 : 10)
+                width: chipLabel.width + (selected ? 44 : 26)
+                scale: chipMouse.pressed ? 0.95 : 1
                 color: selected ? Services.Colors.accent
-                    : (chipMouse.containsMouse ? Services.Colors.surfaceAlt
-                                               : Services.Colors.surface)
+                    : (chipMouse.containsMouse ? Services.Colors.surfaceContainerHighest
+                                               : Services.Colors.surfaceContainerHigh)
 
+                Behavior on width {
+                    NumberAnimation {
+                        duration: Services.Motion.effectsFast
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: Services.Motion.standardCurve
+                    }
+                }
+                Behavior on radius {
+                    NumberAnimation {
+                        duration: Services.Motion.effectsFast
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: Services.Motion.standardCurve
+                    }
+                }
+                Behavior on scale {
+                    SpringAnimation {
+                        spring: Services.Motion.popSpring
+                        damping: Services.Motion.popDamping
+                    }
+                }
                 Behavior on color {
                     ColorAnimation {
                         duration: Services.Motion.effectsFast
@@ -138,15 +164,36 @@ Item {
                     }
                 }
 
-                Text {
-                    id: chipLabel
+                Row {
                     anchors.centerIn: parent
-                    font.family: Services.Fonts.family
-                    text: modelData.label
-                    font.pixelSize: 12
-                    font.bold: selected
-                    color: selected ? Services.Colors.primaryText
-                                   : Services.Colors.textMuted
+                    spacing: 4
+
+                    Widgets.MaterialIconSymbol {
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: selected
+                        content: "check"
+                        iconSize: 14
+                        fill: selected ? 1 : 0
+                        customColor: Services.Colors.primaryText
+
+                        Behavior on fill {
+                            NumberAnimation {
+                                duration: Services.Motion.effects
+                                easing.type: Easing.BezierSpline
+                                easing.bezierCurve: Services.Motion.standardCurve
+                            }
+                        }
+                    }
+
+                    Text {
+                        id: chipLabel
+                        anchors.verticalCenter: parent.verticalCenter
+                        font.family: Services.Fonts.family
+                        text: modelData.label
+                        font.pixelSize: 12
+                        font.bold: selected
+                        color: selected ? Services.Colors.primaryText
+                                       : Services.Colors.textMuted
 
                     Behavior on color {
                         ColorAnimation {
@@ -154,6 +201,7 @@ Item {
                             easing.type: Easing.BezierSpline
                             easing.bezierCurve: Services.Motion.emphasizedDecelerate
                         }
+                    }
                     }
                 }
 

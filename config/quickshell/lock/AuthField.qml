@@ -1,5 +1,6 @@
 import QtQuick
 import "../services" as Services
+import "../widgets" as Widgets
 
 // The password field, shared by every lock style — same one the original
 // centered layout drew inline. All auth state lives on `lock` (the
@@ -31,6 +32,11 @@ Rectangle {
         }
     }
 
+    // the print stack timed out / used its scans and handed off —
+    // offer a one-tap retry instead of stranding the user on typing
+    readonly property bool showRetry: !!(lock && lock.fingerprintAvailable
+        && lock.fingerprintExhausted && !lock.authenticatingPassword)
+
     // what every style's focusField() funnels into
     function forceFocus() {
         if (interactive) input.forceActiveFocus()
@@ -48,7 +54,7 @@ Rectangle {
         font.family: Services.Fonts.family
         anchors.fill: parent
         anchors.leftMargin: 16
-        anchors.rightMargin: 16
+        anchors.rightMargin: field.showRetry ? 52 : 16
         verticalAlignment: TextInput.AlignVCenter
         color: Services.Colors.text
         selectionColor: Services.Colors.accent
@@ -83,5 +89,56 @@ Rectangle {
         text: "Password"
         font.pixelSize: 15
         color: Services.Colors.textMuted
+    }
+
+    // fingerprint retry — appears only after a timeout/exhaustion
+    // hand-off, inside the field's right end
+    Rectangle {
+        anchors.right: parent.right
+        anchors.rightMargin: 8
+        anchors.verticalCenter: parent.verticalCenter
+        width: 30
+        height: 30
+        radius: 15
+        visible: field.showRetry
+        color: retryMa.containsMouse
+            ? Qt.rgba(Services.Colors.accent.r, Services.Colors.accent.g,
+                      Services.Colors.accent.b, 0.22)
+            : Services.Colors.surfaceContainerHighest
+        scale: retryMa.pressed ? 0.9 : 1
+
+        Behavior on color {
+            ColorAnimation {
+                duration: Services.Motion.effectsFast
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: Services.Motion.standardCurve
+            }
+        }
+        Behavior on scale {
+            SpringAnimation {
+                spring: Services.Motion.popSpring
+                damping: Services.Motion.popDamping
+            }
+        }
+
+        Widgets.MaterialIconSymbol {
+            anchors.centerIn: parent
+            content: "fingerprint"
+            iconSize: 18
+            customColor: retryMa.containsMouse
+                ? Services.Colors.accent : Services.Colors.textMuted
+        }
+
+        MouseArea {
+            id: retryMa
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            enabled: field.interactive
+            onClicked: {
+                if (lock && lock.retryFingerprint) lock.retryFingerprint()
+                input.forceActiveFocus()
+            }
+        }
     }
 }

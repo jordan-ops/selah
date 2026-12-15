@@ -57,8 +57,10 @@ ShellRoot{
     // ThemeFlip disabled: its fullscreen frozen-frame overlay read as a blank
     // panel during switches. File kept for reference; re-add here to restore.
     CheatSheet{}     // keybinding cheat sheet — qs ipc call cheatsheet toggle (SUPER + /)
-    Overview{}       // layout overview / floor-plan — qs ipc call overview toggle (SUPER + TAB)
-    Carousel{}       // 3D carousel switcher — qs ipc call carousel toggle (SUPER + SHIFT + TAB)
+    // Overview now lives INSIDE the bar pill (mode "overview" in Bar.qml,
+    // content bar/OverviewPanel.qml) — the pill itself morphs into the
+    // filmstrip on SUPER+TAB. The old standalone Overview.qml window is gone.
+    Carousel{}       // 3D carousel switcher — qs ipc call carousel toggle (SUPER + G)
     AetherPicker{}   // aether theme generator — qs ipc call aether toggle
     QrcodePopup{}    // Wi-Fi join QR — qs ipc call qrcode toggle
     // Polkit prompt merged into the bar (pill "polkit" mode in Bar.qml,

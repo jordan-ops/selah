@@ -75,7 +75,7 @@ Variants {
         // modes (osd/notif) aren't in panelOpen — they clear themselves and
         // don't get to pop the bar back up.
         onPanelOpenChanged: if (panelOpen && !barRoot.barVisible) barRoot.unhideRequested()
-        WlrLayershell.layer: (pill.osdVisible || pill.notifVisible || Services.Launcher.open || Services.Themes.open || Services.Wallpapers.open || Services.ControlCenter.open || Services.ClockCard.open || Services.Clipboard.open || Services.PowerMenu.open || Services.SettingsApp.open || Services.Polkit.open || Services.Media.open || Services.Updates.open || Services.ScreenRecording.open) ? WlrLayer.Overlay : WlrLayer.Top
+        WlrLayershell.layer: (pill.osdVisible || pill.notifVisible || Services.Launcher.open || Services.Themes.open || Services.Wallpapers.open || Services.ControlCenter.open || Services.ClockCard.open || Services.Clipboard.open || Services.PowerMenu.open || Services.SettingsApp.open || Services.Polkit.open || Services.Media.open || Services.Updates.open || Services.ScreenRecording.open || Services.Overview.open) ? WlrLayer.Overlay : WlrLayer.Top
         anchors{ top: true; left:true; right:true}
 
         // FIXED window height = the tallest size any pill mode can reach
@@ -98,6 +98,7 @@ Variants {
             || toplevel.ownsOverlay(Services.PowerMenu) || toplevel.ownsOverlay(Services.Polkit)
             || toplevel.ownsOverlay(Services.Media) || toplevel.ownsOverlay(Services.Updates)
             || toplevel.ownsOverlay(Services.ScreenRecording)
+            || toplevel.ownsOverlay(Services.Overview)
 
         // Multi-monitor overlay ownership: services hold ONE shared `open`
         // flag, but each screen has its own bar instance. Services record the
@@ -127,6 +128,7 @@ Variants {
         }
 
         function dismissPanels() {
+            if (Services.Overview.open)     { Services.Overview.close(); return }
             if (Services.Clipboard.open)    { Services.Clipboard.close(); return }
             if (Services.Launcher.open)     { Services.Launcher.closeLauncher(); return }
             if (Services.Themes.open)       { Services.Themes.closePicker(); return }
@@ -236,7 +238,7 @@ Variants {
         // field, but the pill still needs Exclusive so its Keys handler
         // receives Escape — their FocusGrabs are gone (grab + Exclusive
         // on one surface is the fight described above).
-        WlrLayershell.keyboardFocus: (Services.Launcher.open || Services.Themes.open || Services.Wallpapers.open || Services.Clipboard.open || Services.ClockCard.open || Services.Polkit.open || Services.Media.open || Services.Updates.open || Services.ScreenRecording.open) ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+        WlrLayershell.keyboardFocus: (Services.Launcher.open || Services.Themes.open || Services.Wallpapers.open || Services.Clipboard.open || Services.ClockCard.open || Services.Polkit.open || Services.Media.open || Services.Updates.open || Services.ScreenRecording.open || Services.Overview.open) ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
         // EdgeLight (the notification glow around the pill) and its
         // BarMetrics publish hooks stay removed — the glow itself was
@@ -267,7 +269,7 @@ Variants {
             // "power" joined this list once its swatches grew from 36px
             // circles to 64px squares — tall enough now to have the same
             // problem. "controlcenter" joins for the same reason — 440px tall.
-            readonly property bool tallMode: mode === "launcher" || mode === "theme" || mode === "notif" || mode === "power" || mode === "controlcenter" || mode === "wallpaper" || mode === "clock" || mode === "clipboard" || mode === "polkit" || mode === "media" || mode === "updates" || mode === "recording"
+            readonly property bool tallMode: mode === "launcher" || mode === "theme" || mode === "notif" || mode === "power" || mode === "controlcenter" || mode === "wallpaper" || mode === "clock" || mode === "clipboard" || mode === "polkit" || mode === "media" || mode === "updates" || mode === "recording" || mode === "overview"
             readonly property real morphRadius: tallMode ? 18 : height / 2
             bottomLeftRadius: morphRadius
 	    bottomRightRadius: morphRadius
@@ -363,6 +365,10 @@ Variants {
                 } else if (event.key === Qt.Key_Escape && Services.Media.open) {
                     // in-pill media card — same recipe as the clock card
                     Services.Media.close()
+                    event.accepted = true
+                } else if (event.key === Qt.Key_Escape && Services.Overview.open) {
+                    // in-pill overview — close drops any in-flight cycle
+                    Services.Overview.close()
                     event.accepted = true
                 } else if (event.key === Qt.Key_Escape && Services.ScreenRecording.open) {
                     // in-pill recording card — same recipe as the media card
@@ -641,6 +647,7 @@ Variants {
                 : toplevel.ownsOverlay(Services.ClockCard) ? "clock"
                 : toplevel.ownsOverlay(Services.Clipboard) ? "clipboard"
                 : toplevel.ownsOverlay(Services.Media) ? "media"
+                : toplevel.ownsOverlay(Services.Overview) ? "overview"
                 : toplevel.ownsOverlay(Services.ScreenRecording) ? "recording"
                 : toplevel.ownsOverlay(Services.Updates) ? "updates"
                 : pill.osdVisible ? "osd"
@@ -685,6 +692,7 @@ Variants {
                 power:        () => Qt.size(pill.powerRowWidth(), 24 + 64),
                 clipboard:    () => Qt.size(430, 12 + 30 + 8 + clipboardContent.listH + 12),
                 media:        () => Qt.size(528, 240),
+                overview:     () => Qt.size(Math.min(1560, (toplevel.screen ? toplevel.screen.width : 1920) - 72), 620),
                 // cards are 260x340 / 280x380; pill = card + 24px each
                 // side + 20px top/bottom (the media card's margins).
                 // recording: 340 tall for the added Compress section.
@@ -2379,6 +2387,24 @@ Variants {
                             }
                         }
                     }
+                }
+            }
+
+            // Overview folded the same way — SUPER+TAB (qs ipc call
+            // overview cycle) morphs the pill itself into the filmstrip;
+            // click-away is the outsideCatcher (panelOpen), Esc the pill's
+            // Keys handler above. The keyboard selection model lives in
+            // the panel component (arrow keys land here via the pill's
+            // Exclusive focus while the mode is up).
+            Item {
+                anchors.fill: parent
+                opacity: pill.mode === "overview" ? 1 : 0
+                visible: (pill.mode === "overview") || opacity > 0.01
+                Behavior on opacity { NumberAnimation { duration: Services.Motion.effectsFast; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.emphasizedDecelerate } }
+
+                OverviewPanel {
+                    anchors.fill: parent
+                    anchors.margins: 18
                 }
             }
 

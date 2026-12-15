@@ -140,8 +140,10 @@ hl.bind(mainMod .. " + H",                     hl.dsp.exec_cmd("qs ipc call bar 
 hl.bind(mainMod .. " + T",                     hl.dsp.exec_cmd("qs ipc call tuck tuck"))           -- stash the focused window
 hl.bind(mainMod .. " + SHIFT + T",             hl.dsp.exec_cmd("qs ipc call tuck restoreLast"))     -- bring the stash back
 hl.bind(mainMod .. " + slash",                 hl.dsp.exec_cmd("qs ipc call cheatsheet toggle"))    -- keybind cheat sheet
-hl.bind(mainMod .. " + TAB",                   hl.dsp.exec_cmd("qs ipc call overview toggle"))      -- layout overview / floor-plan
-hl.bind(mainMod .. " + SHIFT + TAB",            hl.dsp.exec_cmd("qs ipc call carousel toggle"))     -- 3D carousel workspace switcher
+hl.bind(mainMod .. " + TAB",                   hl.dsp.exec_cmd("qs ipc call overview cycle"))      -- overview: hold SUPER, tap TAB to cycle, release to jump
+hl.bind(mainMod .. " + SHIFT + TAB",            hl.dsp.exec_cmd("qs ipc call overview cycleBack"))  -- overview: cycle backwards
+hl.bind("SUPER_L",                             hl.dsp.exec_cmd("qs ipc call overview confirm"), { release = true }) -- releasing Super confirms the cycle (no-op otherwise)
+hl.bind(mainMod .. " + G",                      hl.dsp.exec_cmd("qs ipc call carousel toggle"))     -- 3D carousel workspace switcher (moved off SHIFT+TAB)
 
 -- Full-screen screenshot to ~/Pictures/Screenshots + clipboard
 hl.bind("Print", hl.dsp.exec_cmd("bash ~/.local/bin/screenshot.sh"))

@@ -137,50 +137,21 @@ Rectangle {
 
             Text { font.family: Services.Fonts.family; text: "Capture"; font.pixelSize: 11; color: Services.Colors.text_muted }
 
-            Row {
+            Widgets.M3ButtonGroup {
                 width: parent.width
-                spacing: 8
-
-                Repeater {
-                    model: [
-                        { key: "screen", label: "Screen" },
-                        { key: "window", label: "Window" },
-                        { key: "region", label: "Region" }
-                    ]
-                    delegate: Rectangle {
-                        required property var modelData
-                        width: (parent.width - 16) / 3
-                        height: 30
-                        radius: 15
-                        property bool active: Services.ScreenRecording.captureTarget === modelData.key
-                        color: active
-                            ? Qt.rgba(Services.Colors.accent.r, Services.Colors.accent.g, Services.Colors.accent.b, 0.18)
-                            : Services.Colors.surfaceContainerHighest
-                        scale: capMa.pressed ? 0.94 : 1
-
-                        Behavior on scale {
-                            SpringAnimation {
-                                spring: Services.Motion.popSpring
-                                damping: Services.Motion.popDamping
-                            }
-                        }
-
-                        Text {
-                            font.family: Services.Fonts.family
-                            anchors.centerIn: parent
-                            text: modelData.label
-                            font.pixelSize: 11
-                            color: active ? Services.Colors.accent : Services.Colors.text
-                        }
-                        MouseArea {
-                            id: capMa
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: Services.ScreenRecording.setCaptureTarget(modelData.key)
-                        }
-                    }
-                }
+                height: 30
+                fillWidth: true
+                model: [
+                    { value: "screen", label: "Screen" },
+                    { value: "window", label: "Window" },
+                    { value: "region", label: "Region" }
+                ]
+                activeColor: Services.Colors.accent
+                activeTextColor: Services.Colors.primaryText
+                inactiveColor: Services.Colors.surfaceContainerHighest
+                inactiveTextColor: Services.Colors.text
+                activeCheck: function(v) { return Services.ScreenRecording.captureTarget === v }
+                onSegmentClicked: function(v) { Services.ScreenRecording.setCaptureTarget(v) }
             }
         }
 

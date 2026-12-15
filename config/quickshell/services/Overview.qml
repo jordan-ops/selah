@@ -5,21 +5,18 @@ import Quickshell.Hyprland
 import Quickshell.Io
 import QtQuick
 
-// Layout overview (SUPER + TAB → `qs ipc call overview toggle`), a niri-style
-// zoomed-out map of every workspace and its windows. Each workspace is a card
-// shaped like its monitor, each window a themed rectangle at its TRUE on-screen
-// position and size, scaled down — a schematic floor-plan that is always
-// accurate. On top of that, the FOCUSED workspace's card shows a real capture
-// of that monitor (grim), so the app you're actually in is rendered as pixels;
-// the schematic rectangles stay on top as clickable outlines. Quickshell is a
-// client, so unlike niri/HyperScrollview (in-compositor) it can only capture
-// what is currently on screen — other workspaces keep the pure schematic.
+// Layout overview (SUPER + TAB): a WORKSPACE FILMSTRIP hosted INSIDE
+// the bar pill — the pill itself morphs into the overview (Bar.qml
+// mode "overview"), no separate window. Cards list windows as
+// icon+title rows, and the FOCUSED workspace's card additionally
+// shows live window preview tiles cropped from a grim capture of its
+// monitor taken on open (before the pill morphs, so the frame is
+// clean bar aside); other workspaces draw schematic tiles. Drag a
+// tile onto another card to move the window; middle-click closes it.
 //
-// Capture timing: grim grabs the composited output INCLUDING any overlay we've
-// mapped, so the capture MUST run before this surface appears (measured: screen
-// brightness 25.5 → 16.1 with the overview up — that's our own scrim). So
-// open() fires grim first and only reveals once the frame lands; a 600 ms
-// fallback reveals the schematic anyway if grim hangs (never a stale frame).
+// Capture timing: grim must run BEFORE the pill morphs (its surface
+// would be in the frame), so beginOpen captures first and reveals on
+// exit, with a 600 ms fallback if grim hangs (never wedge shut).
 //
 // This singleton owns the state, the geometry model and the capture; Overview.qml
 // (the root panel) only draws it. The window list mirrors Hyprland.toplevels and
@@ -30,8 +27,11 @@ Singleton {
 
     property bool open: false
     property string ownerScreen: ""
+    property bool opening: false     // grim capture in flight (cycle taps queue here)
+    property bool cycling: false     // SUPER held, TAB cycling — release confirms
 
-    // latest clean capture — the focused card's Image points here
+    // latest clean capture of the focused monitor — the focused card's
+    // preview tiles crop from it
     property string shot: ""
     property string shotMonitor: ""
     property int shotSeq: 0        // bumps to force the Image to re-decode
@@ -43,20 +43,29 @@ Singleton {
         return base + "/selah-overview-" + root.captureMonitor + ".png"
     }
 
-    // Open: refresh the window list, then capture the focused monitor BEFORE
-    // mapping the surface (see header). Reveal happens in captureProc.onExited,
-    // or by the fallback below if grim never returns.
+    // Open: refresh, close sibling overlays (the pill shows ONE mode),
+    // capture the focused monitor BEFORE the pill morphs over it, then
+    // reveal. Falls back to revealing uncaptured after 600 ms.
     function beginOpen() {
-        if (open) return
+        if (open || opening) return
         if (Carousel.open) Carousel.close()   // one overlay at a time (G is the way back)
+        Launcher.closeLauncher()
+        Themes.closePicker()
+        Wallpapers.closePicker()
+        ControlCenter.close()
+        ClockCard.close()
+        Clipboard.close()
+        PowerMenu.open = false
+        Media.close()
         Hyprland.refreshToplevels()
         const fm = Compositor.monitor
         const mon = fm ? fm.name
             : (Quickshell.screens.length > 0 ? Quickshell.screens[0].name : "")
         ownerScreen = mon
         captureMonitor = mon
-        shot = ""                    // drop the previous frame; no stale pixels
+        shot = ""
         shotMonitor = ""
+        opening = true
         captureProc.command = ["sh", "-c",
             "grim -o '" + mon + "' '" + shotPath() + "'"]
         captureFallback.restart()
@@ -65,8 +74,27 @@ Singleton {
 
     function reveal() {
         captureFallback.stop()
+        opening = false
         root.resetSelection()
         open = true
+    }
+
+    // Super+Tab hold-to-cycle (reference-style): each Tab press cycles
+    // the selection, releasing Super confirms the jump.
+    function cycle() {
+        if (!open) { beginOpen(); cycling = true; return }
+        cycling = true
+        navRight()
+    }
+    function cycleBack() {
+        if (!open) { beginOpen(); cycling = true; return }
+        cycling = true
+        navLeft()
+    }
+    function confirmCycle() {
+        if (!cycling) return
+        cycling = false
+        activateSelection()
     }
 
     function addr(a) {
@@ -128,7 +156,10 @@ Singleton {
         const list = Hyprland.workspaces.values.filter(w =>
             !String(w.name ?? "").startsWith("special:"))
         const out = list.map(w => {
-            const name = String(w.monitor ?? "")
+            // w.monitor is a HyprlandMonitor OBJECT in QS — String() on it
+            // yields "qs::hyprland::ipc::HyprlandMonitor(0x…)", which broke
+            // every monitor-name comparison downstream (shot matching)
+            const name = String(w.monitor?.name ?? w.monitor ?? "")
             const mon = root.monitorsByName[name]
                 ?? root.monitorsByName[Hyprland.focusedMonitor?.name]
                 ?? { x: 0, y: 0, width: 1920, height: 1080 }
@@ -247,15 +278,24 @@ Singleton {
         open ? close() : beginOpen()
     }
     function close() {
+        cycling = false
+        opening = false
         captureFallback.stop()
         if (captureProc.running) captureProc.running = false
         if (open) open = false
     }
 
-    // grim writes the frame to a file; on success we publish it so the focused
-    // card's Image can fade it in, then reveal. On failure (or a hang caught by
-    // the fallback) we still reveal — the schematic is a complete overview on
-    // its own, real pixels are only an enhancement.
+    function closeWindow(address) {
+        Quickshell.execDetached(["hyprctl", "dispatch", "closewindow",
+                                 "address:" + address])
+    }
+
+    // drag-and-drop target: move silently (no focus follow), the
+    // classic dispatcher keeps floating windows floating
+    function moveWindowToWorkspace(address, wsId) {
+        Hyprland.dispatch("movetoworkspacesilent " + wsId + ",address:" + address)
+    }
+
     Process {
         id: captureProc
         onExited: (code) => {
@@ -299,6 +339,9 @@ Singleton {
     IpcHandler {
         target: "overview"
         function toggle(): void { root.toggle() }
+        function cycle(): void { root.cycle() }
+        function cycleBack(): void { root.cycleBack() }
+        function confirm(): void { root.confirmCycle() }
         function status(): bool { return root.open }
     }
 }

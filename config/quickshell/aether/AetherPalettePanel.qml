@@ -233,43 +233,18 @@ Item {
                         onClicked: root.menu = root.menu === "modes" ? "" : "modes"
                     }
                 }
-                Rectangle {   // Dark / Light, aether's palette-mode switch
+                // Dark / Light — M3 connected button group
+                Widgets.M3ButtonGroup {
                     id: darkLight
-                    width: 104; height: 34; radius: 17
-                    // Subtle press feedback
-                    Behavior on color { ColorAnimation { duration: Services.Motion.effectsFast; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.standardCurve } }
-                    color: Services.Colors.surfaceContainerHighest
-                    border.color: Qt.rgba(Services.Colors.outlineVariant.r, Services.Colors.outlineVariant.g, Services.Colors.outlineVariant.b, 0.35)
-                    border.width: 1
-                    Row {
-                        anchors.fill: parent
-                        Repeater {
-                            model: [{ l: "Dark", v: false }, { l: "Light", v: true }]
-                            delegate: Rectangle {
-                                required property var modelData
-                                width: 52; height: 34
-                                radius: 14
-                                color: aether.lightMode === modelData.v
-                                    ? Services.Colors.accent : "transparent"
-                                // Press feedback
-                                Behavior on color { ColorAnimation { duration: Services.Motion.effectsFast; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.standardCurve } }
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: modelData.l
-                                    color: aether.lightMode === modelData.v
-                                        ? Services.Colors.primaryText : Services.Colors.textMuted
-                                    font.family: Services.Fonts.family
-                                    font.pixelSize: 11
-                                    font.bold: aether.lightMode === modelData.v
-                                }
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: aether.setLightMode(modelData.v)
-                                }
-                            }
-                        }
-                    }
+                    width: 104; height: 34
+                    fillWidth: true
+                    model: [{ value: false, label: "Dark" }, { value: true, label: "Light" }]
+                    activeColor: Services.Colors.accent
+                    activeTextColor: Services.Colors.primaryText
+                    inactiveColor: Services.Colors.surfaceContainerHighest
+                    inactiveTextColor: Services.Colors.textMuted
+                    activeCheck: function(v) { return aether.lightMode === v }
+                    onSegmentClicked: function(v) { aether.setLightMode(v) }
                 }
             }
 

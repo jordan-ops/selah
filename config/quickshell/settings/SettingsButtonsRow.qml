@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import "../services" as Services
+import "../widgets" as Widgets
 
 // Horizontal button group — the `buttons` row type: every multi-choice
 // setting drawn as one row of material-style chips (wraps when the set
@@ -127,8 +128,18 @@ Item {
                     && String(modelData.value) === String(root.current)
                 height: 28
                 radius: selected ? 14 : (chipMouse.pressed ? 6 : 10)
-                width: btnLabel.width + 26
+                // selected chip grows a check slot (filter-chip style,
+                // the M3ButtonGroup companion animation)
+                width: btnLabel.width + (selected ? 44 : 26)
                 scale: chipMouse.pressed ? 0.95 : 1
+
+                Behavior on width {
+                    NumberAnimation {
+                        duration: Services.Motion.effectsFast
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: Services.Motion.standardCurve
+                    }
+                }
                 color: selected ? Services.Colors.accent
                     : (chipMouse.containsMouse ? Services.Colors.surfaceContainerHighest
                                                : Services.Colors.surface)
@@ -157,20 +168,42 @@ Item {
                     }
                 }
 
-                Text {
-                    font.family: Services.Fonts.family
-                    id: btnLabel
+                Row {
                     anchors.centerIn: parent
-                    text: modelData.label
-                    font.pixelSize: 12
-                    font.bold: selected
-                    color: parent.selected ? Services.Colors.primaryText : Services.Colors.textMuted
+                    spacing: 4
 
-                    Behavior on color {
-                        ColorAnimation {
-                            duration: Services.Motion.effectsFast
-                            easing.type: Easing.BezierSpline
-                            easing.bezierCurve: Services.Motion.emphasizedDecelerate
+                    Widgets.MaterialIconSymbol {
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: selected
+                        content: "check"
+                        iconSize: 14
+                        fill: selected ? 1 : 0
+                        customColor: Services.Colors.primaryText
+
+                        Behavior on fill {
+                            NumberAnimation {
+                                duration: Services.Motion.effects
+                                easing.type: Easing.BezierSpline
+                                easing.bezierCurve: Services.Motion.standardCurve
+                            }
+                        }
+                    }
+
+                    Text {
+                        font.family: Services.Fonts.family
+                        id: btnLabel
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: modelData.label
+                        font.pixelSize: 12
+                        font.bold: selected
+                        color: parent.parent.selected ? Services.Colors.primaryText : Services.Colors.textMuted
+
+                        Behavior on color {
+                            ColorAnimation {
+                                duration: Services.Motion.effectsFast
+                                easing.type: Easing.BezierSpline
+                                easing.bezierCurve: Services.Motion.emphasizedDecelerate
+                            }
                         }
                     }
                 }
