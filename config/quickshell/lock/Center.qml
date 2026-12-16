@@ -2,23 +2,24 @@ import QtQuick
 import "../services" as Services
 import "../widgets" as Widgets
 
-// Style "center" — the quiet one: solid theme background, ONE huge
-// centred clock, nothing else on screen. The password pill only
+// Style "center" — the quiet one: blurred wallpaper backdrop, ONE
+// huge clock dead-centre, nothing else in view. The password pill only
 // materialises once you start typing (the hidden input already holds
 // focus, so the first keystroke lands AND reveals it); below the
 // clock sits the fingerprint button — pulsing while the reader
 // scans, click it to restart the stack after a timeout/exhaustion.
 //
-// Unlock plays the reverse pill morph: LockScreen shrinks this whole
-// surface back into the bar (shrinkOnUnlock below), instead of the
-// usual hard cut.
+// This style is pure centre morph in both directions: on lock the
+// whole surface GROWS IN from the screen centre (LockScreen's
+// enterAnim, the exact reverse of the exit), and on unlock it shrinks
+// back to the centre before the protocol unlock lands.
 Item {
     id: style
     anchors.fill: parent
 
     property var lock: null
     property bool interactive: true
-    readonly property bool shrinkOnUnlock: true
+    readonly property string exitMode: "shrink"
 
     function focusField() { field.forceActiveFocus() }
 
@@ -32,11 +33,13 @@ Item {
         || !!(lock && (lock.authenticatingPassword
                        || lock.failureMessage.length > 0))
 
-    Rectangle {
-        anchors.fill: parent
-        color: Services.Colors.background
+    LockBackdrop {
+        lock: style.lock
+        interactive: style.interactive
     }
 
+    // resting position is dead-centre — also the shrink/grow pivot
+    // (LockScreen scales the surface about its centre)
     Column {
         anchors.centerIn: parent
         spacing: 20

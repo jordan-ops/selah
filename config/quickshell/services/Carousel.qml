@@ -27,6 +27,10 @@ Singleton {
 
     property bool open: false
     property string ownerScreen: ""
+    // Idle snapshot cache is only worth its per-switch grim+encode
+    // until the carousel has actually been opened this session;
+    // before that, cards draw the schematic fallback anyway.
+    property bool cacheArmed: false
 
     // ---- screenshot cache ----
     // wsId -> { path, seq } — seq bumps so the Image decode cache busts
@@ -139,6 +143,7 @@ Singleton {
 
     function reveal() {
         openFallback.stop()
+        cacheArmed = true
         open = true
     }
 
@@ -181,7 +186,10 @@ Singleton {
         // skipped while any overlay owns the screen — we'd photograph the
         // overlay (or the lock screen) instead of the workspace — or
         // fullscreen (the frame would be one app, not the workspace).
-        if (root.open || Overview.open || Screensaver.active
+        // Also skipped until the carousel has been opened once this
+        // session (cacheArmed): no point grim+encoding on every switch
+        // for a surface nobody has summoned yet.
+        if (!root.cacheArmed || root.open || Overview.open || Screensaver.active
             || Screensaver.sessionLocked || Compositor.hasFullscreen) return
         const w = Hyprland.focusedWorkspace
         if (!w || String(w.name ?? "").startsWith("special:")) return

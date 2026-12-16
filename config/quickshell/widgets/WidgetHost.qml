@@ -70,6 +70,7 @@ Item {
     property Item backdropMask: null
 
     Loader {
+        id: backdropLoader
         anchors.fill: parent
         z: -3
         active: root.backdrop && !root.preview && WidgetSizes.blurBackground
@@ -78,6 +79,16 @@ Item {
         visible: active
 
         sourceComponent: root.backdropMask ? maskedBackdrop : clippedBackdrop
+
+        // tell the backdrop chain we're reading it — WidgetScreen
+        // keeps the live blur asleep until at least one frosted card
+        // is actually on screen (or arrange mode is up)
+        onActiveChanged: {
+            if (active) GlobalStates.frostedCardsVisible++
+            else GlobalStates.frostedCardsVisible = Math.max(0, GlobalStates.frostedCardsVisible - 1)
+        }
+        Component.onDestruction: if (active)
+            GlobalStates.frostedCardsVisible = Math.max(0, GlobalStates.frostedCardsVisible - 1)
     }
 
     Component {

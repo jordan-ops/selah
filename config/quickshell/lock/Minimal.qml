@@ -24,8 +24,24 @@ Item {
 
     property var lock: null
     property bool interactive: true
+    readonly property string exitMode: "fade"
 
     function focusField() { field.forceFocus() }
+
+    // gentle rise/fade entrance (LockScreen plays the reverse on
+    // unlock via exitMode "fade"); staggered across the clusters
+    property real enter: 0
+    Component.onCompleted: enterAnim.start()
+    NumberAnimation {
+        id: enterAnim
+        target: style
+        property: "enter"
+        to: 1
+        duration: Services.Motion.emphasizedEnter
+        easing.type: Easing.BezierSpline
+        easing.bezierCurve: Services.Motion.emphasizedDecelerate
+    }
+    function stag(delay) { return Math.min(1, Math.max(0, style.enter * 2.4 - delay)) }
 
     readonly property date nowDate: lock && lock.now ? lock.now : new Date()
     readonly property string hhmm: Qt.formatDateTime(nowDate, "HHmm")
@@ -55,6 +71,8 @@ Item {
         anchors.leftMargin: 48
         anchors.topMargin: 30
         spacing: 16
+        opacity: style.stag(0)
+        transform: Translate { y: (1 - style.stag(0)) * 10 }
 
         Text {
             visible: Services.Weather.ok
@@ -128,6 +146,8 @@ Item {
         anchors.rightMargin: 48
         anchors.topMargin: 24
         spacing: 10
+        opacity: style.stag(0.15)
+        transform: Translate { y: (1 - style.stag(0.15)) * 10 }
 
     Rectangle {
         visible: Services.Media.hasPlayer
@@ -270,6 +290,8 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         width: Math.min(660, parent.height * 0.62)
         height: width
+        opacity: style.stag(0.3)
+        scale: 0.94 + 0.06 * style.stag(0.3)
 
         // white cookie-blob copy, rendered to a texture for the mask
         // (the ShapeWidget pattern) — the photo is clipped by it
@@ -321,6 +343,8 @@ Item {
         anchors.top: parent.top
         anchors.topMargin: 96
         spacing: 18
+        opacity: style.stag(0.15)
+        transform: Translate { y: (1 - style.stag(0.15)) * 18 }
 
         // 2×2 digit block — diagonal pairs swap text/accent
         Grid {

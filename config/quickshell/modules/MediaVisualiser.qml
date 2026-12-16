@@ -69,7 +69,7 @@ Rectangle {
 
                 SequentialAnimation {
                     loops: Animation.Infinite
-                    running: vis.playing
+                    running: vis.playing && vis.visible && Services.Motion.motionOn
 
                     PauseAnimation { duration: bar.phase }
                     NumberAnimation {

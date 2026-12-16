@@ -22,7 +22,7 @@ Item {
     width: size
     height: size
 
-    readonly property bool animating: running && Services.Motion.motionOn
+    readonly property bool animating: running && visible && Services.Motion.motionOn
 
     // shape keyframes: 24 perimeter points each, unit radius
     readonly property var shapes: {

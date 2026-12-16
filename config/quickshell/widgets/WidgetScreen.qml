@@ -105,9 +105,19 @@ PanelWindow{
     color: "transparent"
 
     Item {
+        id: backdropGate
         width: 0
         height: 0
         clip: true
+
+        // The frosted-card backdrop is only READ by WidgetHost cards in
+        // "frosted" style (or while editing, where every card frosts).
+        // With flat cards it was a live 1280×720 texture + fullscreen
+        // blur pass sampling nothing — gate the whole chain on a
+        // consumer existing. textureSize/sourceSize match the old
+        // 1280×720 cap either way.
+        readonly property bool backdropNeeded:
+            GlobalStates.widgetEditMode || GlobalStates.frostedCardsVisible > 0
 
         Image {
             id: backdropRaw
@@ -115,10 +125,11 @@ PanelWindow{
             height: widgetScreen.height
             source: WallpaperTheme.wallpaperScreen !== "" ? "file://" + WallpaperTheme.wallpaperScreen : ""
             fillMode: Image.PreserveAspectCrop
-            sourceSize.width: 1280
-            sourceSize.height: 720
+            sourceSize.width: backdropGate.backdropNeeded ? 1280 : 0
+            sourceSize.height: backdropGate.backdropNeeded ? 720 : 0
             asynchronous: true
             cache: false
+            visible: backdropGate.backdropNeeded
         }
 
         ShaderEffectSource {
@@ -128,7 +139,8 @@ PanelWindow{
             textureSize: Qt.size(1280, 720)
             sourceItem: backdropRaw
             hideSource: true
-            live: true
+            live: backdropGate.backdropNeeded
+            visible: backdropGate.backdropNeeded
         }
 
         MultiEffect {
@@ -136,10 +148,11 @@ PanelWindow{
             source: backdropSharp
             width: widgetScreen.width
             height: widgetScreen.height
-            blurEnabled: true
+            blurEnabled: backdropGate.backdropNeeded
             blur: 1.0
             blurMax: 48
             saturation: -0.1
+            visible: backdropGate.backdropNeeded
         }
     }
 

@@ -15,6 +15,7 @@ Item {
 
     property var lock: null
     property bool interactive: true
+    readonly property string exitMode: "fade"
 
     function focusField() { field.forceFocus() }
 

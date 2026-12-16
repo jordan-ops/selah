@@ -9,11 +9,14 @@ hl.config({
     },
     decoration = {
         rounding = 0,
-        active_opacity = 1,
-        inactive_opacity = 1,
+        active_opacity = 0.8,
+        inactive_opacity = 0.8,
         blur = {
             enabled = true,
-            vibrancy = 0.5,
+            size = 10,
+            passes = 5,
+            popups = false,
+            vibrancy = 0.17,
         },
     },
     animations = {

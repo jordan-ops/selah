@@ -19,6 +19,11 @@ Singleton {
     property bool fileDropOpen: false
 
     property bool widgetEditMode: false
+    // How many frosted WidgetHost backdrops are currently on screen.
+    // WidgetScreen spins its live blur chain up only while this is > 0
+    // (or while editing); WidgetHost increments on show, decrements on
+    // hide/destroy.
+    property int frostedCardsVisible: 0
     // Blueprint sweep for widget arrange mode: 0 = off, 1 = fully revealed. Every
     // consumer (grid canvas, scrim, hint bar, each widget's chrome) derives its own
     // local progress from this one number and its own x, so they cannot drift apart.

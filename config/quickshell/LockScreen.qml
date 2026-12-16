@@ -383,10 +383,12 @@ Item {
     }
 
     function beginLock() {
-        // a shrink still playing from a just-finished unlock: kill it
-        // and its lock object so the fresh Loader below starts clean
+        // an exit/entrance animation still playing from a just-finished
+        // unlock: kill it and its lock object so the fresh Loader
+        // below starts clean
         if (exiting) {
             exitAnim.stop()
+            enterAnim.stop()
             exiting = false
             lockLoader.active = false
         }
@@ -438,40 +440,40 @@ Item {
         return true
     }
 
-    // Shrink-to-pill exit: styles that set shrinkOnUnlock (Center)
-    // scale the whole surface down toward the bar before the protocol
-    // unlock lands — the reverse of the pill morph that opened it.
+    // Style exit animations, run BEFORE the protocol unlock lands
+    // (finishUnlock defers sessionLock.locked=false until onStopped).
+    // Two modes, declared by the style via `exitMode`:
+    //   "shrink" — the whole surface collapses toward the screen
+    //     centre, fading as it goes (Center); its entrance is the
+    //     exact reverse (enterAnim below: grows out of the centre).
+    //   "fade" — fade out while settling down 18px: the reverse of
+    //     the fade/rise entrances (Classic, Card, Magazine, Stacked).
+    // Endpoints are bindings — evaluated when the animation starts.
     property bool exiting: false
+    property bool exitShrink: false
 
     ParallelAnimation {
         id: exitAnim
-        // scale about the loader's top-left, translating so the
-        // fullscreen surface collapses into the pill rect (top-centre,
-        // ~240×30 at rest): x lands the content centre on the pill's
-        // centre. Endpoints are bindings — evaluated when it starts.
+        // Built-in Item.scale pivoted via transformOrigin: Center on
+        // the loader (see styleLoader below) — shrinking converges
+        // the whole surface onto the screen centre by construction.
+        // (A Scale transform's origin binding does not reliably
+        // resolve against the loader — that landed the entry at the
+        // top-right; the built-in pivot cannot drift.)
         NumberAnimation {
             target: root.styleLoaderRef
             property: "scale"
-            to: 0.06
+            to: root.exitShrink ? 0.06 : 1
             duration: Services.Motion.emphasizedExit
             easing.type: Easing.BezierSpline
             easing.bezierCurve: Services.Motion.emphasizedAccelerate
         }
-        // translation rides a Translate transform (not x/y — anchors
-        // would fight those); transform[0] is that Translate
-        NumberAnimation {
-            target: root.styleLoaderRef ? root.styleLoaderRef.transform[0] : null
-            property: "x"
-            to: root.styleLoaderRef
-                ? (root.styleLoaderRef.width / 2) * (1 - 0.06) : 0
-            duration: Services.Motion.emphasizedExit
-            easing.type: Easing.BezierSpline
-            easing.bezierCurve: Services.Motion.emphasizedAccelerate
-        }
+        // fade mode's settle-down rides the Translate slot's y when
+        // not shrinking (transform[0], see styleLoader below)
         NumberAnimation {
             target: root.styleLoaderRef ? root.styleLoaderRef.transform[0] : null
             property: "y"
-            to: 10 * (1 - 0.06)
+            to: root.exitShrink ? 0 : 18
             duration: Services.Motion.emphasizedExit
             easing.type: Easing.BezierSpline
             easing.bezierCurve: Services.Motion.emphasizedAccelerate
@@ -492,6 +494,39 @@ Item {
         }
     }
 
+    // Shrink entrance — exitAnim played backwards (grows out of the
+    // screen centre, emphasizedEnter + decelerate). Primed by
+    // primeShrinkEnter() before the first frame commits.
+    ParallelAnimation {
+        id: enterAnim
+        NumberAnimation {
+            target: root.styleLoaderRef
+            property: "scale"
+            to: 1
+            duration: Services.Motion.emphasizedEnter
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Services.Motion.emphasizedDecelerate
+        }
+        NumberAnimation {
+            target: root.styleLoaderRef
+            property: "opacity"
+            to: 1
+            duration: Services.Motion.emphasizedEnter
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Services.Motion.emphasizedDecelerate
+        }
+    }
+
+    function startEnterAnim() { enterAnim.start() }
+
+    function primeShrinkEnter() {
+        if (!styleLoaderRef) return
+        styleLoaderRef.opacity = 0
+        styleLoaderRef.scale = 0.06
+        const tr = styleLoaderRef.transform[0]
+        if (tr) { tr.x = 0; tr.y = 0 }
+    }
+
     function finishUnlock() {
         if (exiting) return
         if (!lockRequested && !(sessionLock && sessionLock.locked)) return
@@ -501,10 +536,12 @@ Item {
         lockAcquireWatch.stop()
         lockRecoveryUsed = false
         const item = styleLoaderRef ? styleLoaderRef.item : null
-        if (item && item.shrinkOnUnlock) {
-            // shrink first, protocol-unlock when it lands (onStopped
+        const mode = item ? (item.exitMode || (item.shrinkOnUnlock ? "shrink" : "")) : ""
+        if (mode !== "") {
+            // animate first, protocol-unlock when it lands (onStopped
             // above) — the session stays locked through the animation,
             // exactly like a morphing pill mode closing
+            exitShrink = mode === "shrink"
             exiting = true
             exitAnim.start()
             return
@@ -582,6 +619,14 @@ Item {
                     // no UI: the zombie state.
                     lockAcquireWatch.restart()
                     root.lockRecoveryUsed = false
+                    // shrink styles grow in from the screen centre
+                    // (the exit played backwards) — primed here so
+                    // the first painted frame is already mid-morph
+                    const it = root.styleLoaderRef ? root.styleLoaderRef.item : null
+                    if (it && it.exitMode === "shrink") {
+                        root.primeShrinkEnter()
+                        root.startEnterAnim()
+                    }
                     Qt.callLater(root.focusPassword)
                 } else if (root.lockRequested && !root.lockTearingDown) {
                     // compositor dropped the lock under us — resync instead of
@@ -642,15 +687,29 @@ Item {
                 Loader {
                     id: styleLoader
                     anchors.fill: parent
-                    // shrink-to-pill exit scales about the top-left and
-                    // translates so the surface collapses into the pill
-                    // rect at top-centre (see exitAnim's Translate ends)
-                    transformOrigin: Item.TopLeft
-                    transform: [Translate { }]
+                    // exit/enter morph: built-in scale pivoted at
+                    // Item.Center (the screen centre, since this
+                    // loader fills the surface) — shrinking/growing
+                    // converges there by construction. The lone
+                    // Translate slot is for the fade mode's drift.
+                    transformOrigin: Item.Center
+                    transform: [ Translate { } ]
                     sourceComponent: root.styleComponent
-                    onLoaded: if (item && root.lockRequested) Qt.callLater(item.focusField)
+                    onLoaded: {
+                        if (item && item.exitMode === "shrink")
+                            root.primeShrinkEnter()
+                        if (item && root.lockRequested) Qt.callLater(item.focusField)
+                    }
                     // hand root a scope-safe handle (see styleLoaderRef)
-                    Component.onCompleted: root.styleLoaderRef = styleLoader
+                    // + prime the shrink entrance HERE, before the
+                    // surface's first frame commits — priming from
+                    // onLockStateChanged (after the surface mapped)
+                    // flashed one full-size frame first
+                    Component.onCompleted: {
+                        root.styleLoaderRef = styleLoader
+                        if (item && item.exitMode === "shrink")
+                            root.primeShrinkEnter()
+                    }
                     Component.onDestruction: if (root.styleLoaderRef === styleLoader)
                         root.styleLoaderRef = null
                 }

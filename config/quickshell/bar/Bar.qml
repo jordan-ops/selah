@@ -294,7 +294,10 @@ Variants {
             // separate shadow source, and autoPadding makes room outside
             // the item bounds. Geometry (mask Region item: pill) reads the
             // item, not the layer, so input is unaffected.
-            layer.enabled: true
+            // gated on rest: during a morph the whole subtree re-renders
+            // into the layer FBO every frame — at rest it's one shadow
+            // pass; mid-morph it would double the render cost for nothing
+            layer.enabled: mode === "rest"
             layer.smooth: true
             layer.effect: MultiEffect {
                 shadowEnabled: true

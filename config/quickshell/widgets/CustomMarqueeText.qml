@@ -30,7 +30,7 @@ Item {
 
     readonly property bool overflowing:
         root.width > 0 && primary.implicitWidth > root.width + 0.5
-    readonly property bool animating: root.scrolling && root.overflowing
+    readonly property bool animating: root.scrolling && root.overflowing && root.visible
 
     Row {
         id: track

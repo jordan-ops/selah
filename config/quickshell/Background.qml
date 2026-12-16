@@ -49,6 +49,10 @@ Variants {
             fillMode: Image.PreserveAspectCrop
             asynchronous: false
             cache: true
+            // decode cap: full-res texture is sampled every composite;
+            // at or below surface size it's pixel-identical
+            sourceSize.width: width
+            sourceSize.height: height
         }
 
         Image {

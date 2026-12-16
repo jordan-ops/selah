@@ -147,7 +147,7 @@ hl.curve("isleGlide",      { type = "spring", mass = 1, stiffness = 58.00,  damp
 -- listed (fadeGlow, fadeDpms).
 hl.animation({ leaf = "global",        enabled = true,  speed = 15,    bezier = "default" })
 hl.animation({ leaf = "border",        enabled = true,  speed = 13.5,  bezier = "glide" })
-hl.animation({ leaf = "borderangle",   enabled = true,  speed = 90,    bezier = "linear" })
+hl.animation({ leaf = "borderangle",   enabled = false, speed = 90,    bezier = "linear" })  -- animated border angle re-renders forever on weak iGPUs; static gradient keeps the look
 
 -- windows: opens ride isleCalm (ζ0.96 — lands and stays) and still slide
 -- in as one; closes ease out on closeSoft (no bounce, hyprdots' whole

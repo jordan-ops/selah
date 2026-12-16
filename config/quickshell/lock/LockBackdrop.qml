@@ -37,10 +37,12 @@ Item {
         fillMode: Image.PreserveAspectCrop
         asynchronous: true
         cache: true
-        // cap the decode at surface size — MultiEffect samples this every
-        // frame the lock is up, so anything larger is waste
-        sourceSize.width: width
-        sourceSize.height: height
+        // cap the decode at HALF surface size — the only consumer is
+        // the blur below, and a blurred image hides a half-res source
+        // completely. (Preview shows this sharp copy unblurred, so it
+        // gets the full decode in that mode.)
+        sourceSize.width: backdrop.softBlur ? Math.ceil(width / 2) : width
+        sourceSize.height: backdrop.softBlur ? Math.ceil(height / 2) : height
         // REQUIRED by QtQuick.Effects: MultiEffect draws a second,
         // separate item *alongside* its source rather than replacing it.
         // With both visible the sharp image sits under the blur and shows
@@ -64,7 +66,7 @@ Item {
         // hasn't decoded yet
         blurEnabled: backdrop.softBlur && wall.status === Image.Ready
         blur: 1.0
-        blurMax: 128
+        blurMax: 64
         blurMultiplier: 1.25
         contrast: -0.08
     }
