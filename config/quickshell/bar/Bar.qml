@@ -238,7 +238,7 @@ Variants {
         // field, but the pill still needs Exclusive so its Keys handler
         // receives Escape — their FocusGrabs are gone (grab + Exclusive
         // on one surface is the fight described above).
-        WlrLayershell.keyboardFocus: (Services.Launcher.open || Services.Themes.open || Services.Wallpapers.open || Services.Clipboard.open || Services.ClockCard.open || Services.Polkit.open || Services.Media.open || Services.Updates.open || Services.ScreenRecording.open || Services.Overview.open) ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+        WlrLayershell.keyboardFocus: (Services.Launcher.open || Services.Themes.open || Services.Wallpapers.open || Services.Clipboard.open || Services.ClockCard.open || Services.Polkit.open || Services.Media.open || Services.Updates.open || Services.ScreenRecording.open || Services.Overview.open || pill.replyVisible) ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
         // EdgeLight (the notification glow around the pill) and its
         // BarMetrics publish hooks stay removed — the glow itself was
@@ -542,6 +542,9 @@ Variants {
 
             property bool notifVisible: false
             property var currentNotification: null
+            // inline reply mode — Reply chip/field morphs the pill here
+            // with a focused input; Esc cancels, Enter sends
+            property bool replyVisible: false
 
             // incoming-call card (WhatsApp etc.) — a call notification
             // morphs the pill here instead of the plain notif banner,
@@ -664,6 +667,7 @@ Variants {
                 : toplevel.ownsOverlay(Services.Overview) ? "overview"
                 : toplevel.ownsOverlay(Services.ScreenRecording) ? "recording"
                 : toplevel.ownsOverlay(Services.Updates) ? "updates"
+                : pill.replyVisible ? "reply"
                 : pill.osdVisible ? "osd"
                 : pill.callVisible ? "call"
                 : pill.notifVisible ? "notif"
@@ -704,6 +708,7 @@ Variants {
                                     ? Qt.size(220, 35)
                                     : Qt.size(240, 44),
                 notif:        () => Qt.size(420, Math.max(35, notificationContent.implicitHeight + 22)),
+                reply:        () => Qt.size(460, 64),
                 call:         () => Qt.size(360, 92),
                 power:        () => Qt.size(pill.powerRowWidth(), 24 + 64),
                 clipboard:    () => Qt.size(430, 12 + 30 + 8 + clipboardContent.listH + 12),
@@ -901,6 +906,35 @@ Variants {
                 onTriggered: pill.endCall()
             }
 
+            // ——— inline reply ————————————————————————————————————
+            // freedesktop actions carry no text (Quickshell invoke()
+            // is parameterless), so sending means invoking the app's
+            // own Reply action — but the pill still collects the text
+            // first: clicking Reply / the reply row morphs here with
+            // a focused input that takes real keystrokes. Enter =
+            // invoke + close, Esc = cancel. Typing also banks/pause
+            // the notif timer so the banner can't vanish mid-sentence.
+            function openReply() {
+                if (!pill.currentNotification) return
+                pill.replyVisible = true
+                notifTimer.stop()
+                Qt.callLater(() => replyInput.forceActiveFocus())
+            }
+
+            function closeReply() {
+                replyInput.text = ""
+                replyInput.focus = false
+                pill.replyVisible = false
+                pill.notifVisible = false
+            }
+
+            function sendReply() {
+                const acts = Services.Notifications.chipsFor(pill.currentNotification)
+                const rep = acts.find(a => /reply/i.test(a.text || ""))
+                if (rep) rep.invoke()
+                closeReply()
+            }
+
             // same shape as showOsd()/osdTimer above — morph in, hold, morph
             // back. notifT0 anchors the hover bank (see the MouseArea below).
             function showNotification(notification) {
@@ -981,6 +1015,7 @@ Variants {
                     if (pill.currentNotification !== notification) return
                     pill.currentNotification = null
                     pill.notifVisible = false
+                    pill.replyVisible = false
                     notifTimer.stop()
                 }
             }
@@ -1350,6 +1385,7 @@ Variants {
                 Row {
                     width: parent.width
                     spacing: 6
+                    z: 2   // above the click overlay below — chips must win hit-testing
                     visible: pill.currentNotification && Services.Notifications.chipsFor(pill.currentNotification).length > 0
                     Repeater {
                         model: Services.Notifications.chipsFor(pill.currentNotification)
@@ -1364,61 +1400,47 @@ Variants {
                                 anchors.margins: -4
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: {
-                                    modelData.invoke()
-                                    pill.notifVisible = false
+                                    // Reply opens the focused reply
+                                    // mode instead of invoking blind —
+                                    // every other chip invokes directly
+                                    if (/reply/i.test(modelData.text || "")) {
+                                        pill.openReply()
+                                    } else {
+                                        modelData.invoke()
+                                        pill.notifVisible = false
+                                    }
                                 }
                             }
                         }
                     }
                 }
 
-                // inline reply — freedesktop actions carry no text
-                // payload (Quickshell's invoke() is parameterless), so
-                // this opens the sender's own reply surface instead of
-                // pretending to send from the banner. Shown when the
-                // notification offers a Reply action.
+                // reply affordance row — clicking morphs into the
+                // dedicated reply mode below (focused input, real
+                // keystrokes). This row itself is just the door.
                 Row {
                     width: parent.width
                     spacing: 6
+                    z: 2   // above the click overlay — clicking through to reply mode must win
                     visible: pill.currentNotification
                         && Services.Notifications.chipsFor(pill.currentNotification).some(a => /reply/i.test(a.text || ""))
                     Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
                         width: parent.width - 40; height: 30; radius: 15
                         color: Services.Colors.surfaceContainerHighest
-                        TextInput {
-                            id: replyField
-                            anchors.fill: parent
-                            anchors.leftMargin: 12
-                            anchors.rightMargin: 12
-                            verticalAlignment: TextInput.AlignVCenter
-                            font.family: Services.Fonts.family
-                            font.pixelSize: 12
-                            color: Services.Colors.text
-                            selectionColor: Services.Colors.accent
-                            selectedTextColor: Services.Colors.primaryText
-                            clip: true
-                            Keys.onReturnPressed: {
-                                const acts = Services.Notifications.chipsFor(pill.currentNotification)
-                                const rep = acts.find(a => /reply/i.test(a.text || ""))
-                                if (rep) rep.invoke()
-                                text = ""
-                                pill.notifVisible = false
-                            }
-                            Keys.onEscapePressed: {
-                                text = ""
-                                pill.notifVisible = false
-                            }
-                        }
                         Text {
-                            visible: replyField.text.length === 0
                             anchors.verticalCenter: parent.verticalCenter
                             anchors.left: parent.left
                             anchors.leftMargin: 12
                             font.family: Services.Fonts.family
                             font.pixelSize: 12
                             color: Services.Colors.textMuted
-                            text: "Reply… (opens in app)"
+                            text: "Reply…"
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.TextCursor
+                            onClicked: pill.openReply()
                         }
                     }
                     Rectangle {
@@ -1433,13 +1455,114 @@ Variants {
                         MouseArea {
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                const acts = Services.Notifications.chipsFor(pill.currentNotification)
-                                const rep = acts.find(a => /reply/i.test(a.text || ""))
-                                if (rep) rep.invoke()
-                                replyField.text = ""
-                                pill.notifVisible = false
+                            onClicked: pill.openReply()
+                        }
+                    }
+                }
+            }
+
+            // ——— reply mode ——————————————————————————————————————
+            // Dedicated focused input: sender line + field + send.
+            // Mode "reply" outranks osd/call/notif while up. The field
+            // takes real keystrokes (keyboard grab via the bar
+            // surface's focus handling — same path as the launcher
+            // search field); Enter sends via the app's Reply action,
+            // Esc cancels back to rest.
+            Column {
+                id: replyContent
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.leftMargin: 16
+                anchors.rightMargin: 16
+                spacing: 4
+                opacity: pill.mode === "reply" ? 1 : 0
+                visible: (pill.mode === "reply") || opacity > 0.01
+                Behavior on opacity { NumberAnimation { duration: Services.Motion.effectsFast; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.emphasizedDecelerate } }
+
+                Row {
+                    width: parent.width
+                    spacing: 6
+                    Widgets.MaterialIconSymbol {
+                        anchors.verticalCenter: parent.verticalCenter
+                        iconSize: 14
+                        customColor: Services.Colors.accent
+                        content: "reply"
+                    }
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        font.family: Services.Fonts.family
+                        font.pixelSize: 11
+                        font.bold: true
+                        color: Services.Colors.textMuted
+                        elide: Text.ElideRight
+                        width: parent.width - 26
+                        text: pill.currentNotification
+                            ? "Reply to " + pill.currentNotification.summary : "Reply"
+                    }
+                }
+
+                Row {
+                    width: parent.width
+                    spacing: 6
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width - 44; height: 36; radius: 18
+                        color: Services.Colors.surfaceContainerHighest
+                        border.width: replyInput.activeFocus ? 1.5 : 1
+                        border.color: replyInput.activeFocus ? Services.Colors.accent
+                            : Qt.rgba(Services.Colors.outlineVariant.r, Services.Colors.outlineVariant.g,
+                                      Services.Colors.outlineVariant.b, 0.35)
+                        TextInput {
+                            id: replyInput
+                            anchors.fill: parent
+                            anchors.leftMargin: 14
+                            anchors.rightMargin: 14
+                            verticalAlignment: TextInput.AlignVCenter
+                            font.family: Services.Fonts.family
+                            font.pixelSize: 13
+                            color: Services.Colors.text
+                            selectionColor: Services.Colors.accent
+                            selectedTextColor: Services.Colors.primaryText
+                            clip: true
+                            Keys.onReturnPressed: pill.sendReply()
+                            Keys.onEscapePressed: pill.closeReply()
+                            onActiveFocusChanged: {
+                                if (activeFocus) { pill.replyVisible = true; notifTimer.stop() }
                             }
+                        }
+                        Text {
+                            visible: replyInput.text.length === 0
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.left: parent.left
+                            anchors.leftMargin: 14
+                            font.family: Services.Fonts.family
+                            font.pixelSize: 13
+                            color: Services.Colors.textMuted
+                            text: "Type a reply…"
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.IBeamCursor
+                            onClicked: replyInput.forceActiveFocus()
+                        }
+                    }
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 38; height: 36; radius: 18
+                        color: Services.Colors.accent
+                        scale: replySendMa.pressed ? 0.92 : 1
+                        Behavior on scale { NumberAnimation { duration: Services.Motion.short2; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.emphasizedDecelerate } }
+                        Widgets.MaterialIconSymbol {
+                            anchors.centerIn: parent
+                            content: "send"; iconSize: 16
+                            customColor: Services.Colors.primaryText
+                        }
+                        MouseArea {
+                            id: replySendMa
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: pill.sendReply()
                         }
                     }
                 }
