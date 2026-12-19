@@ -58,6 +58,9 @@ Singleton {
         // center — they still arrive server-side but are silently dropped
         // by quickshell (off by default, managed from Settings ▸ Notifications)
         "notifications.muted": [],
+        // notification sounds (services/NotifySounds.qml) — default on,
+        // same reading as effectsTone; DoNotDisturb silences too
+        "notifications.sound": true,
         // pinned favorite apps shown in the launcher when the query is
         // empty, above the Recent section.
         // qs ipc call settings set launcher.fav '["firefox","kitty"]'
@@ -102,6 +105,10 @@ Singleton {
     readonly property bool effectsTone:
         values["effects.tone"] === undefined || values["effects.tone"] === true
         || values["effects.tone"] === "true"
+    // notification sounds on/off — same default-true reading
+    readonly property bool notifSound:
+        values["notifications.sound"] === undefined || values["notifications.sound"] === true
+        || values["notifications.sound"] === "true"
     // Compress toggle on the recording card (ScreenRecording) — "default
     // true, tolerate the strings IPC writes over the wire", same reading
     // style as effectsTone/widgetsShow.

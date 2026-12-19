@@ -381,6 +381,10 @@ Variants {
                     // in-pill updates card — same recipe as the media card
                     Services.Updates.close()
                     event.accepted = true
+                } else if (event.key === Qt.Key_Escape && pill.callVisible) {
+                    // decline rings the same as pressing the red button
+                    pill.declineCall()
+                    event.accepted = true
                 }
             }
 
@@ -539,6 +543,13 @@ Variants {
             property bool notifVisible: false
             property var currentNotification: null
 
+            // incoming-call card (WhatsApp etc.) — a call notification
+            // morphs the pill here instead of the plain notif banner,
+            // rings until answered/declined/30s timeout
+            property bool callVisible: false
+            property var currentCall: null
+            property var waWindow: null
+
             // How tall the results list should be: capped at 6 visible rows
             // (44px each) so a huge app list doesn't grow the pill past the
             // screen — it scrolls past that instead. Both the pill's target
@@ -654,6 +665,7 @@ Variants {
                 : toplevel.ownsOverlay(Services.ScreenRecording) ? "recording"
                 : toplevel.ownsOverlay(Services.Updates) ? "updates"
                 : pill.osdVisible ? "osd"
+                : pill.callVisible ? "call"
                 : pill.notifVisible ? "notif"
                 : toplevel.ownsOverlay(Services.PowerMenu) ? "power"
                 : Services.Settings.barRestStyle === "minimal" && !restExpanded ? "minimal"
@@ -692,6 +704,7 @@ Variants {
                                     ? Qt.size(220, 35)
                                     : Qt.size(240, 44),
                 notif:        () => Qt.size(420, Math.max(35, notificationContent.implicitHeight + 22)),
+                call:         () => Qt.size(360, 92),
                 power:        () => Qt.size(pill.powerRowWidth(), 24 + 64),
                 clipboard:    () => Qt.size(430, 12 + 30 + 8 + clipboardContent.listH + 12),
                 media:        () => Qt.size(528, 240),
@@ -831,6 +844,63 @@ Variants {
                 chimeProc.running = true
             }
 
+            // ——— incoming call ————————————————————————————————————
+            // Answer: focus the WhatsApp webapp window if it's already
+            // open (the call UI lives there — accepting happens in the
+            // app itself), otherwise launch it via the usual webapp
+            // script. Decline: dismiss the notification (WhatsApp
+            // reads the dismiss as missed) and stop the ring.
+            function showCall(notification) {
+                pill.currentCall = notification
+                pill.callVisible = true
+                callTimer.interval = 30000
+                callTimer.restart()
+                Services.NotifySounds.startRing()
+            }
+
+            function endCall() {
+                callTimer.stop()
+                Services.NotifySounds.stopRing()
+                pill.callVisible = false
+                pill.currentCall = null
+            }
+
+            function declineCall() {
+                const n = pill.currentCall
+                endCall()
+                if (n) Services.Notifications.dismissNotification(n)
+            }
+
+            function findWaWindow() {
+                for (const t of Hyprland.toplevels.values) {
+                    const cls = String(t.lastIpcObject?.class ?? t.class ?? "")
+                    const tit = String(t.lastIpcObject?.title ?? t.title ?? "")
+                    if (cls.indexOf("whatsapp") >= 0 || cls.indexOf("chromium") >= 0
+                        || tit.indexOf("WhatsApp") >= 0)
+                        return t
+                }
+                return null
+            }
+
+            function answerCall() {
+                const w = pill.findWaWindow()
+                endCall()
+                if (w) {
+                    const addr = w.lastIpcObject?.address ?? w.address
+                    if (addr) Quickshell.execDetached(["hyprctl", "dispatch", "focuswindow", "address:" + addr])
+                } else {
+                    Quickshell.execDetached(["bash",
+                        Quickshell.env("HOME") + "/.config/quickshell/scripts/webapp-launch.sh",
+                        "https://web.whatsapp.com/"])
+                }
+            }
+
+            Timer {
+                id: callTimer
+                interval: 30000
+                onTriggered: pill.endCall()
+            }
+
             // same shape as showOsd()/osdTimer above — morph in, hold, morph
             // back. notifT0 anchors the hover bank (see the MouseArea below).
             function showNotification(notification) {
@@ -898,12 +968,16 @@ Variants {
 
             Connections {
                 target: Services.Notifications
-                function onNewNotification(notification) { pill.showNotification(notification) }
+                function onNewNotification(notification) {
+                    if (Services.Notifications.isCall(notification)) pill.showCall(notification)
+                    else pill.showNotification(notification)
+                }
                 // the pill's copy is about to be freed — null it (and
                 // morph back) before quickshell deletes the object, or
                 // the click handler below would invoke a dead
                 // notification and segfault the shell
                 function onNotificationClosed(notification) {
+                    if (pill.currentCall === notification) pill.endCall()
                     if (pill.currentNotification !== notification) return
                     pill.currentNotification = null
                     pill.notifVisible = false
@@ -1295,6 +1369,202 @@ Variants {
                                 }
                             }
                         }
+                    }
+                }
+
+                // inline reply — freedesktop actions carry no text
+                // payload (Quickshell's invoke() is parameterless), so
+                // this opens the sender's own reply surface instead of
+                // pretending to send from the banner. Shown when the
+                // notification offers a Reply action.
+                Row {
+                    width: parent.width
+                    spacing: 6
+                    visible: pill.currentNotification
+                        && Services.Notifications.chipsFor(pill.currentNotification).some(a => /reply/i.test(a.text || ""))
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width - 40; height: 30; radius: 15
+                        color: Services.Colors.surfaceContainerHighest
+                        TextInput {
+                            id: replyField
+                            anchors.fill: parent
+                            anchors.leftMargin: 12
+                            anchors.rightMargin: 12
+                            verticalAlignment: TextInput.AlignVCenter
+                            font.family: Services.Fonts.family
+                            font.pixelSize: 12
+                            color: Services.Colors.text
+                            selectionColor: Services.Colors.accent
+                            selectedTextColor: Services.Colors.primaryText
+                            clip: true
+                            Keys.onReturnPressed: {
+                                const acts = Services.Notifications.chipsFor(pill.currentNotification)
+                                const rep = acts.find(a => /reply/i.test(a.text || ""))
+                                if (rep) rep.invoke()
+                                text = ""
+                                pill.notifVisible = false
+                            }
+                            Keys.onEscapePressed: {
+                                text = ""
+                                pill.notifVisible = false
+                            }
+                        }
+                        Text {
+                            visible: replyField.text.length === 0
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.left: parent.left
+                            anchors.leftMargin: 12
+                            font.family: Services.Fonts.family
+                            font.pixelSize: 12
+                            color: Services.Colors.textMuted
+                            text: "Reply… (opens in app)"
+                        }
+                    }
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 34; height: 30; radius: 15
+                        color: Services.Colors.surfaceContainerHigh
+                        Widgets.MaterialIconSymbol {
+                            anchors.centerIn: parent
+                            content: "send"; iconSize: 15
+                            customColor: Services.Colors.accent
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                const acts = Services.Notifications.chipsFor(pill.currentNotification)
+                                const rep = acts.find(a => /reply/i.test(a.text || ""))
+                                if (rep) rep.invoke()
+                                replyField.text = ""
+                                pill.notifVisible = false
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ——— incoming call card ————————————————————————————————
+            // Avatar ring + caller + Answer/Decline. Shown instead of
+            // notificationContent for call notifications (mode "call"
+            // outranks "notif"); rings via NotifySounds while up.
+            Row {
+                id: callContent
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.leftMargin: 16
+                anchors.rightMargin: 16
+                spacing: 12
+                opacity: pill.mode === "call" ? 1 : 0
+                visible: (pill.mode === "call") || opacity > 0.01
+                Behavior on opacity { NumberAnimation { duration: Services.Motion.effectsFast; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.emphasizedDecelerate } }
+
+                // avatar ring — pulsing while it waits for an answer
+                Item {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 56; height: 56
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: 28
+                        color: "transparent"
+                        border.width: 2
+                        border.color: Services.Colors.accent
+                        opacity: 0.5
+                        scale: 1
+                        SequentialAnimation on scale {
+                            loops: Animation.Infinite
+                            running: pill.callVisible && Services.Motion.motionOn
+                            NumberAnimation { to: 1.18; duration: Services.Motion.medium3; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.standardDecelerate }
+                            NumberAnimation { to: 1; duration: Services.Motion.medium3; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.standardCurve }
+                        }
+                        SequentialAnimation on opacity {
+                            loops: Animation.Infinite
+                            running: pill.callVisible && Services.Motion.motionOn
+                            NumberAnimation { to: 0.9; duration: Services.Motion.medium3 }
+                            NumberAnimation { to: 0.35; duration: Services.Motion.medium3 }
+                        }
+                    }
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: 28
+                        color: Services.Colors.surfaceContainerHighest
+                        Text {
+                            anchors.centerIn: parent
+                            font.family: Services.Fonts.family
+                            font.pixelSize: 20
+                            font.bold: true
+                            color: Services.Colors.accent
+                            text: {
+                                const s = pill.currentCall ? (pill.currentCall.summary || "") : ""
+                                return s.length > 0 ? s.charAt(0).toUpperCase() : "?"
+                            }
+                        }
+                    }
+                }
+
+                Column {
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 2
+                    width: 150
+
+                    Text {
+                        width: parent.width
+                        font.family: Services.Fonts.family
+                        font.pixelSize: 14
+                        font.bold: true
+                        elide: Text.ElideRight
+                        color: Services.Colors.text
+                        text: pill.currentCall ? pill.currentCall.summary : ""
+                    }
+                    Text {
+                        width: parent.width
+                        font.family: Services.Fonts.family
+                        font.pixelSize: 11
+                        elide: Text.ElideRight
+                        color: Services.Colors.textMuted
+                        text: pill.currentCall ? pill.currentCall.body : ""
+                    }
+                }
+
+                // decline
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 44; height: 44; radius: 22
+                    color: Services.Colors.critical
+                    scale: declineMa.pressed ? 0.92 : 1
+                    Behavior on scale { NumberAnimation { duration: Services.Motion.short2; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.emphasizedDecelerate } }
+                    Widgets.MaterialIconSymbol {
+                        anchors.centerIn: parent
+                        content: "call_end"; iconSize: 20
+                        customColor: Services.Colors.primaryText
+                    }
+                    MouseArea {
+                        id: declineMa
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: pill.declineCall()
+                    }
+                }
+
+                // answer — green, with a readiness pulse
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 52; height: 44; radius: 22
+                    color: Services.Colors.accent
+                    scale: answerMa.pressed ? 0.92 : 1
+                    Behavior on scale { NumberAnimation { duration: Services.Motion.short2; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.emphasizedDecelerate } }
+                    Widgets.MaterialIconSymbol {
+                        anchors.centerIn: parent
+                        content: "call"; iconSize: 20
+                        customColor: Services.Colors.primaryText
+                    }
+                    MouseArea {
+                        id: answerMa
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: pill.answerCall()
                     }
                 }
             }
