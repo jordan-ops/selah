@@ -850,7 +850,18 @@ Variants {
             // app itself), otherwise launch it via the usual webapp
             // script. Decline: dismiss the notification (WhatsApp
             // reads the dismiss as missed) and stop the ring.
+            // hard cut when a call preempts an up banner/osd: both
+            // contents visible-through-opacity mid-morph reads as the
+            // "default notification collides with the call card" bug —
+            // skip the crossfade, the pill spring still carries the morph
+            function hardCutOthers() {
+                pill.notifVisible = false
+                notifTimer.stop()
+                if (pill.osdVisible) { pill.osdVisible = false; osdTimer.stop() }
+            }
+
             function showCall(notification) {
+                hardCutOthers()
                 pill.currentCall = notification
                 pill.callVisible = true
                 callTimer.interval = 30000
@@ -904,6 +915,7 @@ Variants {
             // same shape as showOsd()/osdTimer above — morph in, hold, morph
             // back. notifT0 anchors the hover bank (see the MouseArea below).
             function showNotification(notification) {
+                if (pill.callVisible) return   // call card owns the pill while ringing
                 pill.currentNotification = notification
                 pill.notifVisible = true
                 notifTimer.interval = 4000
@@ -1299,8 +1311,9 @@ Variants {
                 anchors.leftMargin: 16
                 anchors.rightMargin: 16
                 spacing: 4
-                opacity: pill.mode === "notif" ? 1 : 0
-                visible: (pill.mode === "notif") || opacity > 0.01
+                opacity: (pill.mode === "notif" || pill.mode === "call") ? (pill.mode === "notif" ? 1 : 0) : 0
+                // call mode hard-cuts the banner (no crossfade under the card)
+                visible: pill.mode === "call" ? false : ((pill.mode === "notif") || opacity > 0.01)
                 Behavior on opacity { NumberAnimation { duration: Services.Motion.effectsFast; easing.type: Easing.BezierSpline; easing.bezierCurve: Services.Motion.emphasizedDecelerate } }
 
                 Row {
