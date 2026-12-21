@@ -606,15 +606,6 @@ Singleton {
         "description": "Short sound when the capsule flashes a high-priority event (plugging in the charger)",
         "keywords": "sound tone chime alert beep capsule plug charge notification audio effect shell"
     }, {
-        "id": "fxNotifSound",
-        "page": "appearance",
-        "type": "switch",
-        "default": true,
-        "key": "notifications.sound",
-        "label": "Notification sounds",
-        "description": "Selah's soft bell/ping for incoming notifications, a ringtone loop for incoming calls · silenced by Do Not Disturb",
-        "keywords": "sound ding bell ping ringtone call notification message whatsapp social audio effect shell"
-    }, {
         "id": "ptrNumlock",
         "page": "pointer",
         "type": "hyprswitch",

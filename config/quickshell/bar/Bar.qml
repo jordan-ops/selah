@@ -849,7 +849,7 @@ Variants {
             // open (the call UI lives there — accepting happens in the
             // app itself), otherwise launch it via the usual webapp
             // script. Decline: dismiss the notification (WhatsApp
-            // reads the dismiss as missed) and stop the ring.
+            // reads the dismiss as missed).
             // hard cut when a call preempts an up banner/osd: both
             // contents visible-through-opacity mid-morph reads as the
             // "default notification collides with the call card" bug —
@@ -866,12 +866,10 @@ Variants {
                 pill.callVisible = true
                 callTimer.interval = 30000
                 callTimer.restart()
-                Services.NotifySounds.startRing()
             }
 
             function endCall() {
                 callTimer.stop()
-                Services.NotifySounds.stopRing()
                 pill.callVisible = false
                 pill.currentCall = null
             }
@@ -1390,7 +1388,7 @@ Variants {
             // ——— incoming call card ————————————————————————————————
             // Avatar ring + caller + Answer/Decline. Shown instead of
             // notificationContent for call notifications (mode "call"
-            // outranks "notif"); rings via NotifySounds while up.
+            // outranks "notif"); stays up until answered/declined/30s.
             Row {
                 id: callContent
                 anchors.left: parent.left

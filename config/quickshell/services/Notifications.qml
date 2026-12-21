@@ -101,21 +101,6 @@ Singleton {
             || s.indexOf("voice call") >= 0
     }
 
-    // social messengers get the brighter instant ping; everything else
-    // the soft bell. Critical urgency always gets the alert rise.
-    function soundFor(n) {
-        if (isCall(n)) return ""   // Bar loops the ring while the card is up
-        if (n.urgency === NotificationUrgency.Critical) return "alert"
-        const app = (n.appName || "").toLowerCase()
-        const hay = app + " " + n.appIcon
-        if (hay.indexOf("whatsapp") >= 0 || hay.indexOf("telegram") >= 0
-            || hay.indexOf("signal") >= 0 || hay.indexOf("discord") >= 0
-            || hay.indexOf("instagram") >= 0 || hay.indexOf("facebook") >= 0
-            || hay.indexOf("messenger") >= 0 || hay.indexOf("twitter") >= 0)
-            return "instant"
-        return "message"
-    }
-
     // take a notification out of the center's log. Runs BEFORE dismiss()
     // so no delegate is left mid-read of an object we just closed.
     function removeHistory(n) {
@@ -164,8 +149,6 @@ Singleton {
                 root.notificationClosed(notification)
             })
             root.history = [notification].concat(root.history).slice(0, 50)
-            const snd = root.soundFor(notification)
-            if (snd !== "") NotifySounds.play(snd)
             root.newNotification(notification)
         }
     }
