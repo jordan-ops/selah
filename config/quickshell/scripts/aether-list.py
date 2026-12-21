@@ -56,18 +56,63 @@ def resolution(path):
         return ""
 
 
-def aether_scan():
-    """aether's listing, previews included. Degrades to a bare scan on error."""
+def _preview_for(path, cached):
+    """The listing's previewPath: aether-cache hit, else generate once."""
     try:
-        proc = subprocess.run(
-            ["aether", "--list-wallpapers", "--json", "--with-previews"],
-            capture_output=True, text=True, timeout=90,
-        )
-        data = json.loads(proc.stdout)
-        return [w for w in data.get("wallpapers", []) if w.get("path")]
+        from gen_preview import preview_path  # sibling, added below
+    except Exception:
+        pass
+    # (gen-preview keying is duplicated inline to avoid an import path
+    # no one sets up — see preview_path_for)
+    return preview_path_for(path, cached)
+
+
+def preview_path_for(path, cached):
+    """800px preview: existing aether-cache file, else fill it via Pillow."""
+    import hashlib
+    real = str(pathlib.Path(path).resolve())
+    dst = pathlib.Path.home() / ".cache" / "aether" / "thumbnails" / \
+        f"{hashlib.md5(real.encode()).hexdigest()}.png"
+    if dst.is_file():
+        return str(dst)
+    if cached:
+        return cached
+    try:
+        from PIL import Image
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        with Image.open(path) as im:
+            im.thumbnail((800, 800))
+            tmp = dst.with_suffix(".tmp.png")
+            im.save(tmp, format="PNG")
+            tmp.replace(dst)
+        return str(dst)
+    except Exception:
+        return cached or ""
+
+
+def aether_scan():
+    """Our own scan, previews included (was: `aether --list-wallpapers`).
+
+    The binary is gone; its only irreplaceable contribution was the
+    preview cache, whose keying (md5 of the resolved path) and 800px
+    size gen-preview.py/aether-list.py now reproduce. The bare scan
+    stays the fallback when Pillow is unavailable.
+    """
+    out = []
+    try:
+        roots = [HOME / "Wallpapers"] + [d for d in EXTRA_DIRS if d.is_dir()]
+        for root in roots:
+            if not root.is_dir():
+                continue
+            for p in sorted(root.rglob("*")):
+                if p.is_file() and p.suffix.lower() in IMAGE_EXT:
+                    out.append({"path": str(p), "name": p.name,
+                                "size": p.stat().st_size, "modTime": 0,
+                                "previewPath": preview_path_for(str(p), "")})
     except Exception as exc:                                  # noqa: BLE001
-        print(f"aether-list: aether scan failed: {exc}", file=sys.stderr)
+        print(f"aether-list: scan failed: {exc}", file=sys.stderr)
         return _bare_scan()
+    return out or _bare_scan()
 
 
 def _bare_scan():

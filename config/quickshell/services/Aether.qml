@@ -32,7 +32,7 @@ import QtQuick
 // The last one is what lets a palette the user edited land as a real theme:
 // it runs aether's own palette->role mapping (accent, bg shades, orange/brown)
 // and returns exactly the keys aether's --generate writes, verified key-for-key.
-// scripts/aether-apply.sh feeds the result to switch-theme.sh.
+// scripts/matugen-apply.sh feeds the result to switch-theme.sh.
 //
 // Mirrors services/Wallpapers.qml: one shared `open` flag plus ownerScreen so
 // only the focused screen's bar reacts. AetherPicker.qml does the drawing.
@@ -52,7 +52,9 @@ Singleton {
     readonly property string home: Quickshell.env("HOME")
     readonly property string wallpaperDir: home + "/Wallpapers"
     readonly property string applyScript:
-        Quickshell.shellDir + "/scripts/aether-apply.sh"
+        Quickshell.shellDir + "/scripts/matugen-apply.sh"
+    readonly property string mapScript:
+        Quickshell.shellDir + "/scripts/matugen-map.py"
     readonly property string listScript:
         Quickshell.shellDir + "/scripts/aether-list.py"
     readonly property string manageScript:
@@ -206,11 +208,16 @@ Singleton {
     // ==================================================================
     // palette
     // ==================================================================
-    property string extractMode: "material"
+    // matugen scheme types (matugen -t), picked from the same dropdown
+    // aether's extraction modes used to feed. "material" survives as
+    // an alias for tonal-spot so saved sessions still resolve.
+    property string extractMode: "scheme-tonal-spot"
     property bool lightMode: false
     property var basePalette: []      // 16 raw (extraction or preset)
     property var palette: []          // 16 shown + used to create the theme
     property string paletteSource: "" // path basePalette came from
+    property var schemeCache: ({})    // "type|light|path" -> matugen scheme JSON text
+    property string schemeSource: ""  // path schemeCache's current scheme came from
     property bool presetActive: false
     property string presetName: ""
     property var adjustments: ({})
@@ -234,7 +241,9 @@ Singleton {
     // orange/brown, ...) -- `aether --show-variables` output.
     property var semanticVars: ({})
     property bool semanticBusy: false
-    // favourites aether knows about (paths), for the heart on a card
+    // favourites (paths), for the heart on a card. Stored by us now
+    // (aether-data/favorites.json) — the old binary kept its list in
+    // WebKit localstorage, unreachable without it.
     property var favorites: []
     property bool favBusy: false
 
@@ -257,7 +266,6 @@ Singleton {
     property int sessionId: 0
 
     property var paletteCache: ({})   // "mode|light|path" -> [16]
-    property var adjustCache: ({})    // "base|adjKey"     -> [16]
 
     readonly property bool busy: extracting || adjusting || applying
     readonly property bool canCreate: selectedWallpaper() !== null
@@ -832,8 +840,8 @@ Singleton {
     // favourites
     // ==================================================================
     function refreshFavorites() {
-        if (favProc.running) return
-        favProc.running = true
+        favProc.path = root.dataDir + "/favorites.json"
+        favProc.reload()
     }
 
     function isFavorite(path) {
@@ -844,22 +852,48 @@ Singleton {
 
     function toggleFavorite(path) {
         if (!path) return
-        favToggleProc.forPath = path
+        const has = isFavorite(path)
+        const next = has ? favorites.filter(f => f !== path) : favorites.concat([path])
+        favorites = next
+        const json = JSON.stringify(next)
+        favToggleProc.json = json
         favToggleProc.running = true
     }
 
     // ==================================================================
-    // semantic colours (aether's palette -> role mapping)
+    // semantic colours (matugen scheme -> role mapping)
     // ==================================================================
-    // `aether --show-variables` is the same call aether-apply.sh uses to
-    // turn a palette into a colors.toml, so the shades shown in the editor
-    // are the ones that would actually land in the theme.
+    // matugen-map.py `--scheme` runs the exact mapper matugen-apply.sh
+    // uses at Create time, so the shades shown in the editor are the
+    // ones that would actually land in the theme. Two paths:
+    //   happy path (no preset, no adjustments) -> the scheme itself;
+    //   otherwise the adjusted 16 are mapped positionally.
+    // The scheme for the happy path is the one extractProc cached, so
+    // this is normally a pure function of paletteSource.
     function refreshSemantic() {
         if (palette.length !== 16) { semanticVars = ({}); return }
         if (semanticProc.running) return
+        const scheme = schemeFor(paletteSource)
+        semanticProc.forScheme = scheme || ""
         semanticProc.forPalette = JSON.stringify(palette.slice(0, 16))
         semanticProc.forLightMode = lightMode
         semanticProc.running = true
+    }
+
+    function schemeFor(path) {
+        if (!path) return ""
+        return schemeCache[paletteCacheKey(path, extractMode, lightMode)] || ""
+    }
+
+    // true when the displayed palette is exactly the scheme's base16 —
+    // only then may the mapper take the scheme path at Create time
+    function paletteIsSchemeBase() {
+        if (!paletteSource || palette.length < 16 || basePalette.length < 16) return false
+        if (!schemeFor(paletteSource)) return false
+        for (let i = 0; i < 16; i++)
+            if (String(palette[i]).toLowerCase() !== String(basePalette[i]).toLowerCase())
+                return false
+        return true
     }
 
     // ==================================================================
@@ -1037,6 +1071,7 @@ Singleton {
         if (presetActive && presets[presetName]) {
             basePalette = presets[presetName].slice(0, 16)
             paletteSource = item.extract
+            schemeSource = ""   // a preset has no scheme — positional map
             extracting = false
             runAdjust()
             return
@@ -1093,6 +1128,7 @@ Singleton {
         if (cached) {
             basePalette = cached.slice(0, 16)
             paletteSource = src
+            schemeSource = src
             extracting = false
             statusMsg = ""
             runAdjust()
@@ -1120,50 +1156,72 @@ Singleton {
         }
     }
 
+    // In-process HSL adjustments (were `aether --adjust-palette`).
+    // Same slider keys/ranges as aether-data/adjustments.json, so the
+    // editor UI is untouched; computed locally, applied at Create
+    // time via --palette. shadows/highlights/gamma/blackPoint/
+    // whitePoint have no cheap HSL analogue and are approximated:
+    // shadows/highlights shift lightness in the dark/light thirds,
+    // gamma is a midtone curve, black/white point rescale L.
     function runAdjust() {
         if (basePalette.length < 16) { palette = []; return }
-        const args = adjustArgs()
-        if (args.length === 0) {
+        const a = adjustments || {}
+        const any = Object.keys(limits).some(k => Number(a[k] || 0) !== (limits[k] ? limits[k].default : 0))
+        if (!any) {
             palette = basePalette.slice(0, 16)
             adjusting = false
             refreshSemantic()
             return
         }
-        const key = basePalette.join(",") + "|" + args.join(" ")
-        if (adjustCache[key]) {
-            palette = adjustCache[key].slice(0, 16)
-            adjusting = false
-            refreshSemantic()
-            return
-        }
-        adjusting = true
-        adjustProc.forArgs = args
-        adjustProc.forKey = key
-        adjustProc.forSession = sessionId
-        adjustProc.outputFinished = false
-        adjustProc.processExited = false
-        adjustProc.running = true
+        palette = basePalette.slice(0, 16).map(c => adjustColor(c, a))
+        adjusting = false
+        refreshSemantic()
     }
 
-    // Only send what differs from aether's defaults — fewer argv, and the
-    // command line doubles as a readable record of the edit.
-    function adjustArgs() {
-        if (!dataLoaded) return []
-        const flag = {
-            vibrance: "--vibrance", saturation: "--saturation",
-            contrast: "--contrast", brightness: "--brightness",
-            shadows: "--shadows", highlights: "--highlights",
-            hueShift: "--hue-shift", temperature: "--temperature",
-            tint: "--tint", gamma: "--gamma",
-            blackPoint: "--black-point", whitePoint: "--white-point"
+    function adjustColor(hex, a) {
+        let [h, s, l] = hexToHsl(hex)
+        const put = (k, d) => Number(a[k] === undefined ? d : a[k])
+        h = (h + put("hueShift", 0) / 360 + 1) % 1
+        // temperature: warm shifts hue toward red, cool away; tint shifts toward green
+        h = (h + put("temperature", 0) * 0.0006 + put("tint", 0) * 0.0004 + 1) % 1
+        s = clamp01(s * (1 + put("saturation", 0) / 100) + put("vibrance", 0) / 400)
+        l = clamp01(l + put("brightness", 0) / 300 + put("contrast", 0) * (l - 0.5) / 150)
+        if (l < 0.5) l = clamp01(l + put("shadows", 0) / 400)
+        else l = clamp01(l + put("highlights", 0) / 400)
+        const g = put("gamma", 0)
+        if (g !== 0) l = clamp01(Math.pow(l, 1 / (1 + g / 200)))
+        const bp = put("blackPoint", 0) / 100, wp = put("whitePoint", 0) / 100
+        if (bp > 0 || wp > 0) l = clamp01((l - bp) / Math.max(0.05, 1 - bp - wp))
+        return hslToHex(h, s, l)
+    }
+
+    function clamp01(v) { return Math.max(0, Math.min(1, v)) }
+
+    function hexToHsl(hex) {
+        const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || ""))
+        if (!m) return [0, 0, 0]
+        const n = parseInt(m[1], 16)
+        const r = ((n >> 16) & 255) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255
+        const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn
+        let h = 0
+        if (d > 0) {
+            if (mx === r) h = ((g - b) / d + (g < b ? 6 : 0)) / 6
+            else if (mx === g) h = ((b - r) / d + 2) / 6
+            else h = ((r - g) / d + 4) / 6
         }
-        const out = []
-        for (const k in flag) {
-            if (!(k in limits)) continue
-            const v = Number(adjustments[k])
-            if (v !== limits[k].default) out.push(flag[k], String(v))
+        const l = (mx + mn) / 2
+        const s = d === 0 ? 0 : d / (l > 0.5 ? 2 - mx - mn : mx + mn)
+        return [h, s, l]
+    }
+
+    function hslToHex(h, s, l) {
+        const f = (n) => {
+            const k = (n + h * 12) % 12
+            const a = s * Math.min(l, 1 - l)
+            const v = l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))
+            return Math.round(255 * v).toString(16).padStart(2, "0")
         }
-        return out
+        return "#" + f(0) + f(8) + f(4)
     }
 
     function setAdjust(key, value) {
@@ -1233,7 +1291,7 @@ Singleton {
     // ==================================================================
     // Create builds a brand new theme; addToTheme only ever drops a file into
     // an existing theme's backgrounds/. Neither path rewrites a colour of a
-    // theme it did not make — that guarantee lives in aether-apply.sh.
+    // theme it did not make — that guarantee lives in matugen-apply.sh.
     function create(withApply) {
         if (applying) return
         const item = selectedWallpaper()
@@ -1257,6 +1315,9 @@ Singleton {
         statusMsg = (createWithApply ? "Creating theme ..." : "Saving theme ...")
         applyProc.forPath = path
         applyProc.forPalette = JSON.stringify(colors.slice(0, 16))
+        // happy path: untouched scheme -> apply script maps the scheme
+        // itself; anything edited goes through --from-palette
+        applyProc.forScheme = paletteIsSchemeBase() ? schemeFor(paletteSource) : ""
         applyProc.forLightMode = lightMode
         applyProc.forApply = createWithApply
         applyProc.forAddTo = ""
@@ -1279,18 +1340,20 @@ Singleton {
     // Subprocesses
     // ==================================================================
 
-    // semantic roles: aether's own palette -> accent/bg-shade/orange map
+    // semantic roles: matugen-map.py's scheme/palette -> role mapping
+    // (the same mapper matugen-apply.sh runs at Create time)
     Process {
         id: semanticProc
-        property string forPalette: ""
+        property string forScheme: ""    // matugen scheme JSON, happy path
+        property string forPalette: ""   // 16-colour JSON, adjusted path
         property bool forLightMode: false
         running: false
-        command: {
-            const cmd = ["aether", "--show-variables", forPalette]
-            if (forLightMode) cmd.push("--light")
-            cmd.push("--json")
-            return cmd
-        }
+        command: forScheme !== ""
+            ? ["bash", "-c", "printf %s \"$1\" | python3 \"$2\" --scheme - $3", "map",
+               forScheme, root.mapScript, forLightMode ? "--light" : ""]
+            : ["bash", "-c",
+               "printf %s \"$1\" | python3 \"$2\" --from-palette /dev/stdin /dev/stdout $3", "map",
+               forPalette, root.mapScript, forLightMode ? "--mode light" : "--mode dark"]
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
@@ -1298,7 +1361,7 @@ Singleton {
                     root.semanticVars = d && !d.error ? d : ({})
                 } catch (e) {
                     root.semanticVars = ({})
-                    console.warn("aether show-variables parse:", e)
+                    console.warn("matugen-map semantic parse:", e)
                 }
                 root.semanticBusy = false
             }
@@ -1351,32 +1414,28 @@ Singleton {
 
     property string pendingThumbId: ""
 
-    // aether's favourites list (paths it knows)
-    Process {
+    // favourites list — our own JSON (see the property comment above)
+    FileView {
         id: favProc
-        running: false
-        command: ["aether", "--list-favorites", "--json"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                try {
-                    const d = JSON.parse(text)
-                    const raw = d.favorites || d.paths || d
-                    const list = Array.isArray(raw) ? raw
-                        : (raw && typeof raw === "object" ? Object.keys(raw) : [])
-                    root.favorites = list.map(f =>
-                        (f && typeof f === "object" && f.path) ? String(f.path) : String(f))
-                } catch (e) { root.favorites = [] }
-                root.favBusy = false
-            }
+        printErrors: false
+        onLoaded: {
+            try {
+                const d = JSON.parse(text())
+                root.favorites = Array.isArray(d)
+                    ? d.map(f => (f && typeof f === "object" && f.path) ? String(f.path) : String(f))
+                    : []
+            } catch (e) { root.favorites = [] }
+            root.favBusy = false
         }
-        onExited: () => { root.favBusy = false }
     }
 
     Process {
         id: favToggleProc
-        property string forPath: ""
+        property string json: ""
         running: false
-        command: ["aether", "--toggle-favorite", forPath]
+        command: ["bash", "-c",
+            "printf %s \"$1\" > \"$2\"", "qs", json,
+            root.dataDir + "/favorites.json"]
         onExited: () => { root.refreshFavorites() }
     }
 
@@ -1444,10 +1503,10 @@ Singleton {
         }
 
         command: {
-            const cmd = ["aether", "--extract-palette", forPath,
-                         "--extract-mode", root.extractMode]
-            if (root.lightMode) cmd.push("--light-mode")
-            cmd.push("--json")
+            const cmd = ["matugen", "image", forPath,
+                         "-m", root.lightMode ? "light" : "dark",
+                         "-t", root.extractMode === "material" ? "scheme-tonal-spot" : root.extractMode,
+                         "--dry-run", "-j", "hex", "--prefer", "darkness"]
             return cmd
         }
         stdout: StdioCollector {
@@ -1455,8 +1514,19 @@ Singleton {
                 if (extractProc.forSession === root.sessionId && text) {
                     try {
                         const d = JSON.parse(text)
-                        if (Array.isArray(d.colors) && d.colors.length >= 16) {
-                            const c = d.colors.slice(0, 16)
+                        const c = []
+                        const variant = root.lightMode ? "light" : "dark"
+                        for (let i = 0; i < 16; i++) {
+                            const e = d.base16 && d.base16["base" + i.toString(16).padStart(2, "0")]
+                            const col = e && e[variant] && e[variant].color
+                            if (!col) break
+                            c.push(col)
+                        }
+                        if (c.length >= 16) {
+                            // cache the scheme itself for the semantic
+                            // mapper + the Create-time happy path
+                            root.schemeCache[extractProc.forKey] = text
+                            root.schemeSource = extractProc.forPath
                             root.paletteCache[extractProc.forKey] = c
                             const item = root.selectedWallpaper()
                             // Match on the source we actually requested.
@@ -1487,47 +1557,6 @@ Singleton {
         onExited: (code) => {
             extractProc.processExited = true
             extractProc.finishRequest()
-        }
-    }
-
-    Process {
-        id: adjustProc
-        property var forArgs: []
-        property string forKey: ""
-        property int forSession: 0
-        property bool outputFinished: false
-        property bool processExited: false
-        running: false
-
-        function finishRequest() {
-            if (!outputFinished || !processExited) return
-            root.adjusting = false
-        }
-
-        command: ["aether", "--adjust-palette", JSON.stringify(root.basePalette)]
-                 .concat(forArgs).concat(["--json"])
-        stdout: StdioCollector {
-            onStreamFinished: {
-                if (adjustProc.forSession === root.sessionId && text) {
-                    try {
-                        const d = JSON.parse(text)
-                        if (Array.isArray(d.output) && d.output.length >= 16) {
-                            const c = d.output.slice(0, 16)
-                            root.adjustCache[adjustProc.forKey] = c
-                            root.palette = c
-                            root.refreshSemantic()
-                        } else if (d.error) {
-                            root.statusMsg = String(d.error)
-                        }
-                    } catch (e) { console.warn("aether adjust parse:", e) }
-                }
-                adjustProc.outputFinished = true
-                adjustProc.finishRequest()
-            }
-        }
-        onExited: () => {
-            adjustProc.processExited = true
-            adjustProc.finishRequest()
         }
     }
 
@@ -1727,16 +1756,16 @@ Singleton {
             else if (thenRun === "wallpaper") root.setWallpaperFile(downloadedPath)
             else root.runApply(downloadedPath, root.palette)
         }
-        command: ["aether", "--wallhaven-download", forId, "--json"]
+        // wallhaven.py prints the absolute path on stdout (same
+        // contract thumb uses) — no JSON envelope needed here
+        command: ["python3", root.wallhavenScript, "download", forId]
         stdout: StdioCollector {
             onStreamFinished: {
-                try {
-                    const d = JSON.parse(text)
-                    if (d && d.path) {
-                        whDownloadProc.downloadedPath = d.path
-                        root.noteDownloaded(whDownloadProc.forId, d.path)
-                    }
-                } catch (e) { console.warn("wallhaven download parse:", e) }
+                const p = String(text || "").trim().split("\n").pop().trim()
+                if (p) {
+                    whDownloadProc.downloadedPath = p
+                    root.noteDownloaded(whDownloadProc.forId, p)
+                }
                 whDownloadProc.outputFinished = true
                 whDownloadProc.finishRequest()
             }
@@ -1777,21 +1806,32 @@ Singleton {
         id: applyProc
         property string forPath: ""
         property string forPalette: ""
+        property string forScheme: ""
         property bool forLightMode: false
         property bool forApply: true
         property string forAddTo: ""
         property int forSession: 0
         running: false
+        // The scheme JSON is ~18KB — too big to ride argv reliably,
+        // and Process.stdin can't be a file the script cp's. So the
+        // helper writes it to a temp file first, then runs the apply
+        // script with --scheme-file pointing at it (the script
+        // consumes and the temp is removed by the helper's trap).
         command: {
-            const cmd = ["bash", root.applyScript, forPath]
-            if (forAddTo !== "") cmd.push("--add-to", forAddTo)
+            const inner = ["bash", root.applyScript, forPath]
+            if (forAddTo !== "") inner.push("--add-to", forAddTo)
             else {
-                if (forPalette !== "") cmd.push("--palette", forPalette)
-                else cmd.push("--mode", root.extractMode)
-                if (forLightMode) cmd.push("--light")
-                if (!forApply) cmd.push("--no-apply")
+                if (forScheme !== "") inner.push("--scheme-file", "$SCHEME_TMP")
+                else if (forPalette !== "") inner.push("--palette", forPalette)
+                else inner.push("--mode", root.lightMode ? "light" : "dark")
+                if (forLightMode) inner.push("--light")
+                if (!forApply) inner.push("--no-apply")
             }
-            return cmd
+            const script = "SCHEME_TMP=$(mktemp /tmp/selah-scheme-XXXXXX.json); "
+                + "trap 'rm -f \"$SCHEME_TMP\"' EXIT; "
+                + "printf %s \"$1\" > \"$SCHEME_TMP\"; "
+                + "export SCHEME_TMP; exec " + inner.map(s => "'" + s.replace(/'/g, "'\\''") + "'").join(" ")
+            return ["bash", "-c", script, "apply", forScheme]
         }
         onExited: (code) => {
             root.applying = false

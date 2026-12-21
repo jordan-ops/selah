@@ -155,5 +155,6 @@ hl.bind("SUPER + SHIFT + X", hl.dsp.exec_cmd("kitty"))
 hl.bind("SUPER + SHIFT + R", hl.dsp.exec_cmd("pkill qs && sleep 3s && qs & disown"))  -- premitive quickshell reload
 
 
--- Aether GUI launcher — the standalone aether app (full editor window)
-hl.bind("SUPER + ALT + T", hl.dsp.exec_cmd("aether"))
+-- Theme generator — the in-shell picker (matugen-backed; the standalone
+-- Aether app was uninstalled, SUPER+ALT+T used to launch it)
+hl.bind("SUPER + ALT + T", hl.dsp.exec_cmd("qs ipc call aether toggle"))

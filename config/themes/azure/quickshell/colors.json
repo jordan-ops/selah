@@ -1,22 +1,22 @@
 {
   "md3": {
-    "background": "#121620",
-    "surface_variant": "#121620",
-    "secondary_container": "#2a2d36",
-    "primary": "#98adde",
-    "on_background": "#bcd0e8",
-    "on_surface_variant": "#616369",
-    "error": "#97aadb",
-    "outline": "#2a2d36"
+    "background": "#101418",
+    "surface_variant": "#101418",
+    "secondary_container": "#313539",
+    "primary": "#6ea4ce",
+    "on_background": "#e0e2e8",
+    "on_surface_variant": "#c2c7ce",
+    "error": "#6eb5ce",
+    "outline": "#313539"
   },
   "qtc": {
-    "background": "#121620",
-    "surface": "#121620",
-    "surfaceAlt": "#2a2d36",
-    "accent": "#98adde",
-    "text": "#bcd0e8",
-    "textMuted": "#616369",
-    "critical": "#97aadb",
-    "low": "#2a2d36"
+    "background": "#101418",
+    "surface": "#101418",
+    "surfaceAlt": "#313539",
+    "accent": "#6ea4ce",
+    "text": "#e0e2e8",
+    "textMuted": "#c2c7ce",
+    "critical": "#6eb5ce",
+    "low": "#313539"
   }
 }
