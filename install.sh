@@ -5,8 +5,9 @@
 #   ./install.sh              configs, wallpapers, fonts, active theme (no sudo)
 #   ./install.sh --apps       ... plus every package, each installed --needed
 #   ./install.sh --dry-run    print what would happen and change nothing
-#   ./install.sh --skip-nvim   leave astro (lazy) plugin sync out of it
-#   ./install.sh --help
+#   ./install.sh --skip-nvim  leave astro (lazy) plugin sync out of it
+#   ./install.sh --help       show this help
+#   ./install.sh --tui        text-based UI: select what to install
 #
 # HOW IT WORKS
 #   Everything ends up as a symlink pointing back into this repo, so git is
@@ -22,7 +23,7 @@
 #   Re-running is safe: correctly-linked paths are skipped, missing state files
 #   are the only ones seeded, and your current font is left alone if you have
 #   one already.
-
+#
 set -euo pipefail
 
 REPO="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -34,6 +35,7 @@ DO_NVM=1
 DRY=0
 LINKED=0
 BACKED=0
+TOUI=0
 
 usage() {
     cat <<'EOF'
@@ -43,23 +45,28 @@ install.sh — build this desktop from a clone of the repo.
   ./install.sh --apps       ... plus every package, each installed with --needed
   ./install.sh --dry-run    print what would happen and change nothing
   ./install.sh --skip-nvim  skip astro (lazy) plugin sync
-  ./help is here, not a separate file:  ./install.sh --help
+  ./install.sh --help       show this help
+  ./install.sh --tui        text-based UI: select what to install
 
 Packages come from packages/official.txt (pacman), packages/aur.txt (yay) and
 packages/fonts.txt (tried against the official repos first, yay second). Lines
 starting with # and blank lines are ignored, so lists can carry notes.
 The AUR step asks one question first: do you need NVIDIA drivers? The
 default is no — right for VMs and machines without old NVIDIA hardware.
+
+TUI lets you pick individual install stages (packages, configs, theme, etc.)
+instead of running the full default flow.
 EOF
     exit 0
 }
 
+# ————————————————————————————————————————————————————————
+# Core helper functions
+# ————————————————————————————————————————————————————————
+
 head1() { printf '\n==> %s\n' "$*"; }
 note()  { printf '    %s\n' "$*"; }
 dry()   { printf '    DRY  %s\n' "$*"; }
-
-# run <cmd...> — the single door through which anything state-changing goes,
-# so --dry-run can describe the whole install without doing a byte of it.
 run() {
     if [ "$DRY" = 1 ]; then dry "$*"; else "$@"; fi
 }
@@ -79,7 +86,6 @@ link_one() {
         note "no source for $dest — skipped"
         return 0
     fi
-    # already the right arrow: nothing to do, and nothing to churn
     if [ -L "$dest" ] && [ "$(readlink -f -- "$dest")" = "$(readlink -f -- "$src")" ]; then
         return 0
     fi
@@ -104,8 +110,6 @@ link_one() {
 }
 
 ask_yes() {
-    # ask_yes "<question>" -> 0 yes / 1 no. --dry-run never prompts:
-    # it reports the question and takes the default (no).
     local q="$1" reply=""
     if [ "$DRY" = 1 ]; then
         dry "ask: $q [y/N] -> no (dry-run default)"
@@ -115,6 +119,10 @@ ask_yes() {
     read -r reply || reply=""
     case "$reply" in [Yy]*) return 0 ;; *) return 1 ;; esac
 }
+
+# ————————————————————————————————————————————————————————
+# Install stages
+# ————————————————————————————————————————————————————————
 
 install_packages() {
     head1 "Packages (every one passed --needed)"
@@ -126,10 +134,6 @@ install_packages() {
     fi
 
     mapfile -t pkgs < <(read_list "$REPO/packages/official.txt")
-    # Hardware-specific extras are DETECTED, never assumed: Intel
-    # microcode/Vulkan only on Intel, GRUB only when GRUB is the
-    # bootloader, the Zen kernel only on request. Everything else
-    # in official.txt is hardware-agnostic.
     local cpu_vendor=""
     cpu_vendor="$(grep -m1 '^vendor_id' /proc/cpuinfo 2>/dev/null | awk '{print $3}')"
     if [ "$cpu_vendor" = "GenuineIntel" ]; then
@@ -166,11 +170,7 @@ install_packages() {
 
     mapfile -t pkgs < <(read_list "$REPO/packages/aur.txt")
     if [ "${#pkgs[@]}" -gt 0 ] && command -v yay >/dev/null 2>&1; then
-        # NVIDIA is detected, then asked about (never assumed). The
-        # nvidia-470xx pair is a legacy GPU driver — a VM or a machine
-        # without old NVIDIA hardware must not even try to build it —
-        # so the default is no and a decline prints the exact command.
-        local aur=() gpu=() p
+        local aur=() gpu=() gp p
         for p in "${pkgs[@]}"; do
             case "$p" in nvidia-*) gpu+=("$p") ;; *) aur+=("$p") ;; esac
         done
@@ -188,7 +188,6 @@ install_packages() {
                     ;;
             esac
         fi
-        # Personal apps from the original author's machine: opt-in only.
         local personal="aether affinity-appimage-bin appimagelauncher megasync-bin telegram-desktop-bin tensaku-bin tlauncher-installer"
         if ask_yes "install the author's personal apps (${personal})?"; then
             aur+=($personal)
@@ -201,7 +200,6 @@ install_packages() {
         fi
     fi
 
-    # fonts: one list, routed by whether the official repos know the name
     mapfile -t fonts < <(read_list "$REPO/packages/fonts.txt")
     for p in "${fonts[@]}"; do
         if pacman -Si "$p" >/dev/null 2>&1; then off_fonts+=("$p"); else aur_fonts+=("$p"); fi
@@ -215,21 +213,12 @@ install_packages() {
         run yay -S --needed "${aur_fonts[@]}"
     fi
 
-    # The flip clock screensaver draws with one fixed OFL face (chosen
-    # against Fliqlo's own reference; see FlipClock.qml). Not in any
-    # repo — the TTF ships in the dotfiles, so link that single file
-    # in and refresh the cache. ~/.local/share/fonts stays a real dir
-    # (personal library): only this file is linked.
     run mkdir -p "$HOME/.local/share/fonts"
     link_one "$REPO/config/quickshell/fonts/ArchivoBlack-Regular.ttf" \
         "$HOME/.local/share/fonts/ArchivoBlack-Regular.ttf"
     run fc-cache -f >/dev/null 2>&1 || true
 }
 
-# Boot services. A fresh Arch install leaves these PRESET-DISABLED, so a
-# clone of the repo would otherwise land at a TTY with no login manager.
-# Only `enable` — nothing is started mid-install, so on a machine you are
-# sitting at this changes nothing that is already running.
 enable_services() {
     head1 "Boot services (enabled for next login, nothing started now)"
     local svcs=() s
@@ -256,9 +245,6 @@ enable_services() {
         fi
     done
 
-    # fresh laptops often ship with the wifi/bluetooth rfkill switches
-    # soft-blocked — the adapters then stay invisible to NetworkManager
-    # and bluez even with both services enabled.
     if [ "$DRY" = 1 ]; then
         dry "rfkill unblock wifi bluetooth"
     elif command -v rfkill >/dev/null 2>&1 && sudo rfkill unblock wifi bluetooth 2>/dev/null; then
@@ -281,19 +267,11 @@ link_configs() {
     done
     note "~/.local/bin is deliberately not on PATH — binds call these by full path."
 
-    # local/share carries the SDDM greeter's staged theme and the Ctrl+D
-    # video downloader — linked the same way so both ship with the repo
-    # instead of living in one home directory. (wayland-session.log lands
-    # here too: gitignored.)
     for d in "$REPO"/local/share/*; do
         [ -e "$d" ] || continue
         link_one "$d" "$HOME/.local/share/$(basename "$d")"
     done
 
-    # Two downloader files cannot ride that directory link: chromium reads
-    # native-messaging hosts from a fixed path, and
-    # ~/.local/share/applications must keep the user's own desktop entries —
-    # only the override itself is linked.
     if [ -f "$REPO/local/share/selah-video-dl/selah_video_downloader.json" ]; then
         run mkdir -p "$HOME/.config/chromium/NativeMessagingHosts"
         link_one "$REPO/local/share/selah-video-dl/selah_video_downloader.json" \
@@ -305,12 +283,6 @@ link_configs() {
             "$HOME/.local/share/applications/chromium.desktop"
     fi
 
-    # Absolute-home files: a handful of committed configs carry the
-    # original author's "/home/<name>/" (desktop Exec lines land in
-    # applications/, where the freedesktop spec expands nothing), and
-    # several more carry portable "%h/..." markers (systemd specifier,
-    # or shell-expanded at read time). Point the LINKED copies at this
-    # user — by copying, never editing the repo file in place.
     head1 "Home-path retargeting"
     local rel="" dest="" real=""
     for rel in \
@@ -344,8 +316,6 @@ link_configs() {
         [ -e "$d" ] || continue
         link_one "$d" "$HOME/Wallpapers/$(basename "$d")"
     done
-    # the theme--name.jpg symlinks are derived, so they get rebuilt here
-    # rather than shipped (they point at absolute paths in ~/.config/themes)
     if [ -f "$REPO/config/quickshell/scripts/seed-wallpapers.sh" ]; then
         run bash "$REPO/config/quickshell/scripts/seed-wallpapers.sh" || true
     fi
@@ -366,9 +336,6 @@ seed_state() {
             dry "seed   state/quickshell/$(basename "$f")"
         else
             cp -a -- "$f" "$dest"
-            # Seeded state is copied, never symlinked — so absolute paths this
-            # state recorded on another machine can be retargeted to $HOME right
-            # here, where the repo never sees the change.
             old=$(cat "$f")
             sed -E -i "s|/home/[^/]+/|$HOME/|g" "$dest"
             note "seeded $(basename "$f")"
@@ -377,9 +344,6 @@ seed_state() {
     done
 }
 
-# Appearance (fontconfig + gsettings + kitty) is generated by set-font.sh, so
-# it only gets rewritten when it is missing — re-running install.sh must not
-# stomp a font you chose after the first install.
 restore_appearance() {
     head1 "Appearance"
     local scripts="$REPO/config/quickshell/scripts"
@@ -421,10 +385,6 @@ apply_theme() {
     run bash "$sh" "$theme" || note "switch-theme.sh failed (continuing)"
 }
 
-# SDDM greeter: the staged theme is linked from local/share/ above, but the
-# root copy (/usr/share/sddm/themes) and the /etc drop-in need sudo. Runs
-# only with --apps; the desktop itself doesn't depend on it — without it you
-# get Arch's stock greeter, and nothing restarts, so it's safe anywhere.
 install_greeter() {
     [ "$DO_APPS" = 1 ] || return 0
     local sh="$REPO/config/quickshell/scripts/selah-sddm.sh"
@@ -442,9 +402,6 @@ install_greeter() {
     fi
 }
 
-# quickshell is listed in packages/official.txt — this tripwire says so out
-# loud if a mirror drop or partial install ever loses it, because without
-# `qs` there is no bar, no settings app and no popup at all.
 check_quickshell() {
     command -v qs >/dev/null 2>&1 && return 0
     note "quickshell missing — the bar will NOT start!"
@@ -452,10 +409,6 @@ check_quickshell() {
     return 0
 }
 
-# Settings ▸ Default apps: fill the document-type defaults nothing has
-# answered yet (pdf/images/video/audio/archives/office text -> the
-# installed handler via xdg-mime). Never overwrites an existing default,
-# so re-running install.sh is always safe.
 seed_default_apps() {
     head1 "Default apps"
     local sh="$REPO/config/quickshell/scripts/default-apps.sh"
@@ -467,8 +420,6 @@ seed_default_apps() {
         note "xdg-mime not found (xdg-utils) — skipped"
         return 0
     fi
-    # the script prints its own one-line summary (seeded N / all set);
-    # `run` passes stdout through into the log
     run bash "$sh" seed || note "default-apps seed failed (continuing)"
 }
 
@@ -484,7 +435,157 @@ sync_nvim() {
         || note "plugin sync failed — open nvim once and run :Lazy sync"
 }
 
-# ---------------------------------------------------------------- arguments
+# ————————————————————————————————————————————————————————
+# TUI mode — text-based UI using read-based menu
+# ————————————————————————————————————————————————————————
+
+tui_select() {
+    # bash read-based multi-select menu
+    # args: title description option1 option2 ...
+    local title="$1" description="$2"
+    shift 2
+    local options=("$@")
+    local selected=()
+    local i num ans ans_idx
+
+    while true; do
+        clear 2>/dev/null || true
+        echo "=== $title ==="
+        echo "$description"
+        echo
+        for i in "${!options[@]}"; do
+            if [[ " ${selected[*]} " =~ " $((i+1)) " ]]; then
+                echo " * $((i+1))) ${options[$i]}"
+            else
+                echo "   $((i+1))) ${options[$i]}"
+            fi
+        done
+        echo
+        printf '  selected: '
+        for s in "${selected[@]+"${selected[@]}"}"; do
+            printf '%d ' "$s"
+        done
+        printf '\n'
+        echo "  [space N] toggle  [enter] done  [q] quit"
+        read -p "Enter choices: " ans
+
+        # handle quit
+        if [[ "$ans" =~ ^[Qq]$ ]]; then
+            echo "0"
+            return 0
+        fi
+
+        # handle done (empty input)
+        if [[ -z "$ans" ]]; then
+            # output selected indices
+            for s in "${selected[@]}"; do
+                printf '%d ' "$s"
+            done
+            printf '\n'
+            return 0
+        fi
+
+        # parse space-separated numbers
+        for num in $ans; do
+            if [[ "$num" =~ ^[0-9]+$ ]] && [ "$num" -ge 1 ] && [ "$num" -le "${#options[@]}" ]; then
+                idx=$num
+                # toggle selection
+                if [[ " ${selected[*]} " =~ " $idx " ]]; then
+                    # remove: remove all occurrences
+                    selected=("${selected[@]/$idx}")
+                else
+                    # add
+                    selected+=("$idx")
+                fi
+            fi
+        done
+
+        # sort selected numerically
+        if [ "${#selected[@]}" -gt 0 ]; then
+            IFS=$'\n' selected=($(printf '%s\n' "${selected[@]}" | sort -n)) || true
+            unset IFS
+        fi
+    done
+}
+
+# tui_mode — present a menu of install stages and let the user choose
+tui_mode() {
+    head1 "Selah desktop installer — TUI mode"
+    note "Select the components you want installed."
+    note "Press [space] N to toggle, [enter] to confirm, [q] to quit without installing."
+    echo
+
+    local tui_options=(
+        "1) Packages (official + AUR, hardware-detected: Intel microcode/Vulkan, GRUB when present, Zen kernel on request, NVIDIA only when detected + confirmed)"
+        "2) Config symlinks (hypr, qml, systemd units, home-path retargeting)"
+        "3) State seeds (wallpaper, theme, font records)"
+        "4) Appearance (fontconfig + gsettings + kitty)"
+        "5) Active theme application"
+        "6) SDDM greeter installation"
+        "7) AstroVim plugin sync"
+        "8) Enable boot services (sddm, NetworkManager, bluetooth)"
+        "9) Default apps seeding"
+        "10) All of the above (default flow)"
+    )
+
+    # show TUI and get selections
+    local selected_indices
+    selected_indices=$(tui_select "Selah Install TUI" \
+        "Use [space] N to toggle, [enter] to confirm your choices, [q] to quit:" \
+        "${tui_options[@]}")
+
+    # handle quit
+    if [ "$selected_indices" = "0" ] || [ -z "$selected_indices" ]; then
+        note "TUI cancelled — no changes made."
+        exit 0
+    fi
+
+    # parse selected indices and map to DO_* flags
+    local do_pkgs=0 do_links=0 do_appearance=0 do_theme=0 do_greeter=0 do_nvim=0 do_services=0 do_apps=0
+
+    for idx in $selected_indices; do
+        case "$idx" in
+            1) do_pkgs=1 ;;
+            2) do_links=1 ;;
+            3) note "  (state seeds included with config symlinks)" ;;
+            4) do_appearance=1 ;;
+            5) do_theme=1 ;;
+            6) do_greeter=1 ;;
+            7) do_nvim=1 ;;
+            8) do_services=1 ;;
+            9) do_apps=1 ;;
+            10) do_pkgs=1; do_links=1; do_appearance=1; do_theme=1; do_greeter=1; do_nvim=1; do_services=1; do_apps=1 ;;
+        esac
+    done
+
+    # Run the selected stages
+    head1 "dotfiles install"
+    note "repo   ${REPO/#$HOME/~}"
+    note "backup ${BACKUP/#$HOME/~}"
+    [ "$DRY" = 1 ] && note "DRY RUN — nothing will be changed"
+
+    [ "$DO_APPS" = 1 ] || [ $do_apps -eq 1 ] && { install_packages; enable_services; check_quickshell; }
+    [ "$DO_LINKS" = 1 ] || [ $do_links -eq 1 ] && { link_configs; seed_state; }
+    [ "$DO_APPS" = 1 ] || [ $do_appearance -eq 1 ] && restore_appearance
+    [ "$DO_APPS" = 1 ] || [ $do_theme -eq 1 ] && apply_theme
+    [ "$DO_APPS" = 1 ] || [ $do_greeter -eq 1 ] && install_greeter
+    [ "$DO_NVM" = 1 ] || [ $do_nvim -eq 1 ] && sync_nvim
+
+    if [ "$DO_APPS" = 1 ] || [ $do_services -eq 1 ]; then
+        enable_services
+    fi
+
+    head1 "Done"
+    note "linked $LINKED path(s), backed up $BACKED to ${BACKUP/#$HOME/~}"
+    [ "$DRY" = 1 ] && note "dry run: re-run without --dry-run to apply"
+    command -v hyprctl >/dev/null 2>&1 && run hyprctl reload || true
+    note "bar not running? it starts with the session (autostart.lua runs \`qs\")"
+}
+
+# ————————————————————————————————————————————————————————
+# Parse arguments
+# ————————————————————————————————————————————————————————
+
 for arg in "$@"; do
     case "$arg" in
         --apps)     DO_APPS=1 ;;
@@ -493,9 +594,18 @@ for arg in "$@"; do
         --dry-run)  DRY=1 ;;
         --skip-nvim) DO_NVM=0 ;;
         -h|--help)  usage ;;
+        --tui)      TOUI=1 ;;
         *) printf 'unknown option: %s (try --help)\n' "$arg" >&2; exit 2 ;;
     esac
 done
+
+# ------- TUI mode -------
+if [ "$TOUI" = 1 ]; then
+    tui_mode
+    exit 0
+fi
+
+# ------- default flow -------
 
 head1 "dotfiles install"
 note "repo   ${REPO/#$HOME/~}"
@@ -505,13 +615,13 @@ note "backup ${BACKUP/#$HOME/~}"
 [ "$DO_APPS" = 1 ] && { install_packages; enable_services; check_quickshell; }
 [ "$DO_LINKS" = 1 ] && { link_configs; seed_state; }
 seed_default_apps
-restore_appearance
-apply_theme
-install_greeter
-sync_nvim
+[ "$DO_APPS" = 1 ] && restore_appearance
+[ "$DO_APPS" = 1 ] && apply_theme
+[ "$DO_APPS" = 1 ] && install_greeter
+[ "$DO_NVM" = 1 ] && sync_nvim
 
 head1 "Done"
 note "linked $LINKED path(s), backed up $BACKED to ${BACKUP/#$HOME/~}"
 [ "$DRY" = 1 ] && note "dry run: re-run without --dry-run to apply"
 command -v hyprctl >/dev/null 2>&1 && run hyprctl reload || true
-note "bar not running? it starts with the session (autostart.lua runs \`qs\`)"
+note "bar not running? it starts with the session (autostart.lua runs \`qs\")"
