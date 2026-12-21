@@ -35,7 +35,7 @@ DO_NVM=1
 DRY=0
 LINKED=0
 BACKED=0
-TOUI=0
+TOUI=1  # default to TUI mode for first-time users
 
 usage() {
     cat <<'EOF'
@@ -585,6 +585,24 @@ tui_mode() {
 # ————————————————————————————————————————————————————————
 # Parse arguments
 # ————————————————————————————————————————————————————————
+
+# Check if any "non-tui" flags are present — if so, skip TUI default.
+# The only flag that should still trigger the normal flow is --tui itself
+# (redundant default) plus any other install flag.
+tui_skip=0
+for arg in "$@"; do
+    case "$arg" in
+        --apps|--links|--no-links|--dry-run|--skip-nvim|-h|--help)
+            tui_skip=1
+            ;;
+    esac
+done
+
+# Only override TOUI=1 default if the user passed a non-tui flag.
+# If they just ran ./install.sh with no args, TOUI stays 1.
+if [ "$tui_skip" = 1 ]; then
+    TOUI=0
+fi
 
 for arg in "$@"; do
     case "$arg" in
