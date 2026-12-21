@@ -136,6 +136,10 @@ Singleton{
         sampleRead.running = true
     }
 
+    property int persistCounter: 0
+    property int persistedPercent: -1
+    property bool persistedCharging: false
+
     function commit(force, watts, onAc) {
         const now = Math.floor(Date.now() / 1000)
         let s = root.samples.filter(p => p[0] > now - 86400)   // 24h retention
@@ -144,7 +148,16 @@ Singleton{
             return                                           // coalesce bursts
         s = s.concat([[now, root.percent, watts, onAc ? 1 : 0]])
         root.samples = s
-        persist()
+        // Persist sparingly: a process spawn + full-file rewrite every
+        // minute prevents SSD idle. Percent/state changes and every
+        // 5th sample is plenty for a history graph.
+        persistCounter++
+        if (force || root.percent !== persistedPercent
+            || root.charging !== persistedCharging || persistCounter % 5 === 0) {
+            persistedPercent = root.percent
+            persistedCharging = root.charging
+            persist()
+        }
     }
 
     Timer {

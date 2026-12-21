@@ -7,6 +7,11 @@ QtObject {
 
     property bool preview: false
 
+    // keep ServiceMusic's 1s position tick alive only while a widget
+    // that draws elapsed/progress exists (see ServiceMusic.qml)
+    Component.onCompleted: ServiceMusic.retain()
+    Component.onDestruction: ServiceMusic.release()
+
     readonly property bool hasTrack: root.preview || ServiceMusic.activePlayer !== null
     readonly property string title: root.preview ? "Low Tide Signals"
         : root.hasTrack ? (ServiceMusic.activeTrack?.title ?? "") : "Nothing playing"

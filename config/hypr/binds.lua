@@ -6,7 +6,6 @@
 local programs = require("programs")
 local terminal    = programs.terminal
 local fileManager = programs.fileManager
-local menu        = programs.menu
 local browser     = programs.browser
 
 local mainMod = "SUPER" -- Sets "Windows" key as main modifier
@@ -32,7 +31,6 @@ hl.bind(mainMod .. " + V", hl.dsp.exec_cmd(
 hl.bind(mainMod .. " + F", hl.dsp.exec_cmd("bash ~/.local/bin/aspect-fit.sh"))
 hl.bind(mainMod .. " + SHIFT + F", hl.dsp.window.fullscreen({ action = "toggle" }))
 hl.bind(mainMod .. " + ALT + F", hl.dsp.window.fullscreen({ mode = "maximized" }))
-hl.bind(mainMod .. " + R", hl.dsp.exec_cmd(menu))
 -- Pin: the window stays visible on every workspace, so it "follows" you.
 -- Hyprland only pins floating, non-fullscreen windows (the pin dispatcher
 -- refuses anything else), so a tiled window gets floated and a fullscreen
@@ -131,7 +129,6 @@ hl.bind(mainMod .. " + Escape",                hl.dsp.exec_cmd("qs ipc call powe
 hl.bind(mainMod .. " + I",                     hl.dsp.exec_cmd("qs ipc call clockcard toggle"))
 hl.bind(mainMod .. " + CTRL + space",          hl.dsp.exec_cmd("qs ipc call wallpaper toggle"))   -- wallpaper picker (quickshell strip)
 hl.bind(mainMod .. " + CTRL + SHIFT + space",  hl.dsp.exec_cmd("qs ipc call theme toggle"))
-hl.bind(mainMod .. " + ALT + W", hl.dsp.exec_cmd("qs ipc call aether toggle"))      -- aether theme generator (in-shell picker)
 hl.bind(mainMod .. " + SHIFT + N",             hl.dsp.exec_cmd("qs ipc call nightlight toggle"))
 hl.bind(mainMod .. " + SHIFT + V",             hl.dsp.exec_cmd("qs ipc call clipboard toggle"))   -- clipboard history
 hl.bind(mainMod .. " + ALT + U",               hl.dsp.exec_cmd("qs ipc call updates toggle"))
@@ -151,10 +148,9 @@ hl.bind("Print", hl.dsp.exec_cmd("bash ~/.local/bin/screenshot.sh"))
 -- Lock screen — quickshell's own session lock (ext-session-lock + PAM),
 -- no hyprlock. First-time setup: ~/.local/bin/qs-lock-pam
 hl.bind(mainMod .. " + L", hl.dsp.exec_cmd("qs ipc call lock lock"))
-hl.bind("SUPER + SHIFT + X", hl.dsp.exec_cmd("kitty"))
-hl.bind("SUPER + SHIFT + R", hl.dsp.exec_cmd("pkill qs && sleep 3s && qs & disown"))  -- premitive quickshell reload
+hl.bind("SUPER + SHIFT + R", hl.dsp.exec_cmd("pkill qs && sleep 3s && qs & disown"))  -- primitive quickshell reload
 
 
 -- Theme generator — the in-shell picker (matugen-backed; the standalone
--- Aether app was uninstalled, SUPER+ALT+T used to launch it)
+-- Aether app was uninstalled)
 hl.bind("SUPER + ALT + T", hl.dsp.exec_cmd("qs ipc call aether toggle"))

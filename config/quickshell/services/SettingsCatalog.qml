@@ -224,6 +224,9 @@ Singleton {
         "id": "power",
         "name": "Power"
     }, {
+        "id": "storage",
+        "name": "Storage"
+    }, {
         "id": "lock",
         "name": "Lock & Security"
     }, {
@@ -240,7 +243,7 @@ Singleton {
     readonly property var groups: [
         { "label": "Look",     "icon": "󰏘", "pages": ["appearance", "display", "widgets"] },
         { "label": "Input",    "icon": "󰌌", "pages": ["bindings", "pointer"] },
-        { "label": "System",   "icon": "󰒓", "pages": ["audio", "network", "power"] },
+        { "label": "System",   "icon": "󰒓", "pages": ["audio", "network", "power", "storage"] },
         { "label": "Personal", "icon": "󰀄", "pages": ["lock", "defaults"] },
         { "label": "About",    "icon": "󰋽", "pages": ["about"] }
     ]
@@ -2053,6 +2056,13 @@ Singleton {
         "label": "Local accounts",
         "description": "Every human account on this machine — add, delete, grant or drop admin rights, switch the login shell, or lock an account out",
         "keywords": "users accounts add delete admin wheel sudo shell lock unlock useradd userdel usermod nologin"
+    }, {
+        "id": "storageCard",
+        "page": "storage",
+        "type": "storagecard",
+        "label": "Disk space & storage map",
+        "description": "Live free space on every volume, plus a clickable treemap of what is using Home or the system disk",
+        "keywords": "storage disk space free available capacity volume filesystem drive treemap usage folders files cleanup full df home system rescan"
     }]
 
     // ————————————— hyprland option helpers —————————————

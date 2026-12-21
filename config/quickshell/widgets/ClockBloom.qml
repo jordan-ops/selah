@@ -23,10 +23,10 @@ WidgetHost {
 
     property real spinPhase: 0
     Timer {
-        interval: 100
+        interval: 200
         repeat: true
-        running: root.spin && !root.preview
-        onTriggered: root.spinPhase += 0.1
+        running: root.spin && !root.preview && root.visible
+        onTriggered: root.spinPhase += 0.2
     }
 
     ClockParts { id: t }

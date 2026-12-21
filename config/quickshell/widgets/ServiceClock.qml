@@ -9,15 +9,23 @@ import QtQuick
 Singleton {
     id: root
 
+    // Two clocks: date/minute fields ride a Minutes tick (they only
+    // change once a minute); `seconds` keeps the per-second tick for
+    // the analog hand. One Seconds clock for everything re-evaluated
+    // every date binding in every loaded widget 1×/s.
     SystemClock {
         id: clock
+        precision: SystemClock.Minutes
+    }
+    SystemClock {
+        id: secClock
         precision: SystemClock.Seconds
     }
 
     property var time: Qt.formatDateTime(clock.date, "h:mm a")
     property string hour: Qt.formatDateTime(clock.date, "hh")
     property string minute: Qt.formatDateTime(clock.date, "mm")
-    property var seconds: Qt.formatDateTime(clock.date, "ss")
+    property var seconds: Qt.formatDateTime(secClock.date, "ss")
     property var day: Qt.formatDateTime(clock.date, "dddd")
     property var month: Qt.formatDateTime(clock.date, "MMMM")
     property var year: Qt.formatDateTime(clock.date, "yyyy")

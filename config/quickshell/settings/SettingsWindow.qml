@@ -125,14 +125,16 @@ FocusScope {
         "choice", "slider", "hyprswitch", "dropdown", "swatches", "wallpapers",
         "carousel", "buttons", "cmdswitch", "cmdslider", "appmixer", "powercard", "netcard",
         "timecard", "textsize", "keybinds", "xcompose", "animcard",
-        "lockstyle", "netlist", "btlist", "accountcard", "fpcard", "userlist", "passchange"]
+        "lockstyle", "netlist", "btlist", "accountcard", "fpcard", "userlist", "passchange",
+        "storagecard"]
 
     // components that draw their own material card — they never share a
     // group-card container with plain rows and act as group breakers,
     // exactly like a section heading does (macOS inset-group parity)
     readonly property var ownCardTypes: ["powercard", "netcard", "timecard",
         "carousel", "appmixer", "keybinds", "xcompose", "animcard",
-        "lockstyle", "netlist", "btlist", "accountcard", "fpcard", "userlist"]
+        "lockstyle", "netlist", "btlist", "accountcard", "fpcard", "userlist",
+        "storagecard"]
     function typeIsOwnCard(t) { return app.ownCardTypes.indexOf(t) >= 0 }
 
     // launcher deep-link: show() sets focusId BEFORE the sizer window has
@@ -1441,6 +1443,7 @@ FocusScope {
                     || e.type === "keybinds" || e.type === "xcompose"
                     || e.type === "animcard" || e.type === "lockstyle"
                     || e.type === "netlist" || e.type === "btlist"
+                    || e.type === "storagecard"
                 // right-side zone the label column must stay clear of
                 readonly property int ctlZone: {
                     switch (e.type) {
@@ -1463,6 +1466,7 @@ FocusScope {
                     case "netlist":
                     case "btlist":
                     case "appmixer":
+                    case "storagecard":
                     default:          return 210
                     }
                 }
@@ -1937,6 +1941,7 @@ FocusScope {
                 Component { id: compNetList;  SettingsNetworksCard   { e: row.e } }
                 Component { id: compBtList;   SettingsBluetoothCard  { e: row.e } }
                 Component { id: compLockStyle; SettingsLockStyleRow  { e: row.e } }
+                Component { id: compStorage; SettingsStorageCard    { e: row.e } }
 
                 Loader {
                     id: loader
@@ -1969,6 +1974,7 @@ FocusScope {
                         case "lockstyle":  return compLockStyle
                         case "netlist":    return compNetList
                         case "btlist":     return compBtList
+                        case "storagecard": return compStorage
                         default:
                             // the sourceComponent BINDING evaluates for
                             // every row (inline types included) — only a

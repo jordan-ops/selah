@@ -38,7 +38,7 @@ ShapeWidget {
     onChargingChanged: if (!root.charging) root.faceRotation = 0
 
     NumberAnimation on faceRotation {
-        running: root.charging && !root.preview
+        running: root.charging && !root.preview && root.visible
         from: 0
         to: 360
         duration: 14000

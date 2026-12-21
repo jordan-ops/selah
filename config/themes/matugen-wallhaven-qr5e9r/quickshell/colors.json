@@ -1,0 +1,22 @@
+{
+  "md3": {
+    "background": "#d8dadf",
+    "surface_variant": "#d8dadf",
+    "secondary_container": "#d7dadf",
+    "primary": "#7299ca",
+    "on_background": "#0d4081",
+    "on_surface_variant": "#d7dadf",
+    "error": "#7295ca",
+    "outline": "#d7dadf"
+  },
+  "qtc": {
+    "background": "#d8dadf",
+    "surface": "#d8dadf",
+    "surfaceAlt": "#d7dadf",
+    "accent": "#7299ca",
+    "text": "#0d4081",
+    "textMuted": "#d7dadf",
+    "critical": "#7295ca",
+    "low": "#d7dadf"
+  }
+}

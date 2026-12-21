@@ -1,0 +1,22 @@
+{
+  "md3": {
+    "background": "#1a110f",
+    "surface_variant": "#1a110f",
+    "secondary_container": "#3d3230",
+    "primary": "#e37359",
+    "on_background": "#f1dfdb",
+    "on_surface_variant": "#d8c2bd",
+    "error": "#e35a59",
+    "outline": "#3d3230"
+  },
+  "qtc": {
+    "background": "#1a110f",
+    "surface": "#1a110f",
+    "surfaceAlt": "#3d3230",
+    "accent": "#e37359",
+    "text": "#f1dfdb",
+    "textMuted": "#d8c2bd",
+    "critical": "#e35a59",
+    "low": "#3d3230"
+  }
+}

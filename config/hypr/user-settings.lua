@@ -5,16 +5,16 @@ hl.config({
     general = {
         gaps_in = 4,
         gaps_out = 10,
-        float_gaps = 1,
+        float_gaps = 10,
     },
     decoration = {
-        rounding = 0,
-        active_opacity = 0.8,
-        inactive_opacity = 0.8,
+        rounding = 1,
+        active_opacity = 1,
+        inactive_opacity = 1,
         blur = {
-            enabled = true,
-            size = 10,
-            passes = 5,
+            enabled = false,
+            size = 4,
+            passes = 1,
             popups = false,
             vibrancy = 0.17,
         },

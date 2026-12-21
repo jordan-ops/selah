@@ -1,0 +1,15 @@
+[Unit]
+Description=Restore the Hyprland cursor after wakeup
+# dbus-monitor needs the bus to exist before it can attach to it.
+After=dbus.service
+Wants=dbus.service
+
+[Service]
+Type=simple
+ExecStart=/home/jordan-sama/.dotfiles/config/systemd/user/cursor-resume.sh
+# dbus-monitor exiting (bus restart) = no watcher; come straight back up.
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

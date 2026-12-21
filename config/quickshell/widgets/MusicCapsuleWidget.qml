@@ -53,7 +53,7 @@ WidgetHost {
                         to: 360
                         duration: 12000
                         loops: Animation.Infinite
-                        running: m.playing && !root.preview
+                        running: m.playing && !root.preview && root.visible
                     }
                 }
             }

@@ -44,8 +44,17 @@ Singleton {
         return (p.lengthSupported && p.length > 0) ? p.length : 0
     }
 
+    // demand-gated like services/Media.qml's position tick: nobody
+    // emits positionChanged (waking every bound progress rail) while
+    // no surface that draws it is open. Refcounted so several widgets
+    // retaining at once don't stop each other's tick.
+    property int wantedCount: 0
+    readonly property bool wanted: wantedCount > 0
+    function retain() { wantedCount++ }
+    function release() { wantedCount = Math.max(0, wantedCount - 1) }
+
     Timer {
-        running: root.isPlaying && root.activePlayer !== null
+        running: root.wanted && root.isPlaying && root.activePlayer !== null
         interval: 1000
         repeat: true
         onTriggered: if (root.activePlayer) root.activePlayer.positionChanged()

@@ -38,7 +38,10 @@ Item {
 
     SystemClock {
         id: clock
-        precision: SystemClock.Seconds
+        // second precision only when the format actually shows seconds —
+        // a minute-only clock re-rasterising its halo every second for
+        // an unchanged string is pure waste
+        precision: root.format.indexOf("ss") >= 0 ? SystemClock.Seconds : SystemClock.Minutes
     }
 
     readonly property string stamp: Qt.formatDateTime(clock.date, root.format)
