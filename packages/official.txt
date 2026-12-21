@@ -22,18 +22,14 @@ git
 gnome-disk-utility
 gnome-text-editor
 grim
-grub
 gst-plugin-pipewire
 hyprland
 hyprsunset
-intel-ucode
 kitty
 libpulse
 libreoffice-still
 linux-firmware
 linux-headers
-linux-zen
-linux-zen-headers
 lutris
 mkinitcpio
 mpv
@@ -63,7 +59,6 @@ ttf-dejavu
 ttf-liberation
 ufw
 unzip
-vulkan-intel
 vulkan-tools
 wf-recorder
 wireplumber

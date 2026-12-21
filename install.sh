@@ -103,6 +103,19 @@ link_one() {
     LINKED=$((LINKED + 1))
 }
 
+ask_yes() {
+    # ask_yes "<question>" -> 0 yes / 1 no. --dry-run never prompts:
+    # it reports the question and takes the default (no).
+    local q="$1" reply=""
+    if [ "$DRY" = 1 ]; then
+        dry "ask: $q [y/N] -> no (dry-run default)"
+        return 1
+    fi
+    printf '    %s [y/N] ' "$q"
+    read -r reply || reply=""
+    case "$reply" in [Yy]*) return 0 ;; *) return 1 ;; esac
+}
+
 install_packages() {
     head1 "Packages (every one passed --needed)"
     local pkgs=() fonts=() off_fonts=() aur_fonts=() p
@@ -113,8 +126,27 @@ install_packages() {
     fi
 
     mapfile -t pkgs < <(read_list "$REPO/packages/official.txt")
+    # Hardware-specific extras are DETECTED, never assumed: Intel
+    # microcode/Vulkan only on Intel, GRUB only when GRUB is the
+    # bootloader, the Zen kernel only on request. Everything else
+    # in official.txt is hardware-agnostic.
+    local cpu_vendor=""
+    cpu_vendor="$(grep -m1 '^vendor_id' /proc/cpuinfo 2>/dev/null | awk '{print $3}')"
+    if [ "$cpu_vendor" = "GenuineIntel" ]; then
+        pkgs+=(intel-ucode vulkan-intel)
+        note "Intel CPU detected — adding intel-ucode + vulkan-intel"
+    fi
+    if [ -f /etc/default/grub ] || [ -d /boot/grub ]; then
+        pkgs+=(grub)
+        note "GRUB detected — adding grub"
+    fi
+    if ask_yes "install the linux-zen kernel (in addition to stock)?"; then
+        pkgs+=(linux-zen linux-zen-headers)
+    else
+        note "stock kernel only — add later with: sudo pacman -S linux-zen linux-zen-headers"
+    fi
     if [ "${#pkgs[@]}" -gt 0 ]; then
-        note "pacman: ${#pkgs[@]} packages in packages/official.txt"
+        note "pacman: ${#pkgs[@]} packages (official.txt + detected hardware)"
         run sudo pacman -S --needed "${pkgs[@]}"
     fi
 
@@ -134,28 +166,37 @@ install_packages() {
 
     mapfile -t pkgs < <(read_list "$REPO/packages/aur.txt")
     if [ "${#pkgs[@]}" -gt 0 ] && command -v yay >/dev/null 2>&1; then
-        # NVIDIA is asked for, never assumed. The nvidia-470xx pair is a
-        # legacy GPU driver — a VM or a machine without old NVIDIA hardware
-        # must not even try to build it — so the answer defaults to no and
-        # a declined install prints the exact command to add it later.
-        local aur=() gpu=() p reply
+        # NVIDIA is detected, then asked about (never assumed). The
+        # nvidia-470xx pair is a legacy GPU driver — a VM or a machine
+        # without old NVIDIA hardware must not even try to build it —
+        # so the default is no and a decline prints the exact command.
+        local aur=() gpu=() p
         for p in "${pkgs[@]}"; do
             case "$p" in nvidia-*) gpu+=("$p") ;; *) aur+=("$p") ;; esac
         done
         if [ "${#gpu[@]}" -gt 0 ]; then
-            if [ "$DRY" = 1 ]; then
-                dry "ask: NVIDIA drivers needed? [y/N] -> ${gpu[*]}"
-            else
-                printf '    NVIDIA drivers (%s — legacy GPU only)? [y/N] ' "${gpu[*]}"
-                read -r reply || reply=""
-                case "$reply" in
-                    [Yy]*) aur+=("${gpu[@]}") ;;
-                    *)     note "no NVIDIA — add later with: yay -S ${gpu[*]}" ;;
-                esac
-            fi
+            local gpu_name=""
+            gpu_name="$(lspci -nn 2>/dev/null | grep -iE 'vga|3d' | grep -i nvidia | head -1 | sed 's/.*: //')"
+            case "$gpu_name" in
+                "") note "no NVIDIA GPU detected — skipping ${gpu[*]}" ;;
+                *)
+                    if ask_yes "NVIDIA GPU found ($gpu_name) — install legacy ${gpu[*]}?"; then
+                        aur+=("${gpu[@]}")
+                    else
+                        note "skipped — add later with: yay -S ${gpu[*]}"
+                    fi
+                    ;;
+            esac
+        fi
+        # Personal apps from the original author's machine: opt-in only.
+        local personal="aether affinity-appimage-bin appimagelauncher megasync-bin telegram-desktop-bin tensaku-bin tlauncher-installer"
+        if ask_yes "install the author's personal apps (${personal})?"; then
+            aur+=($personal)
+        else
+            note "personal apps skipped — add any later with: yay -S <name>"
         fi
         if [ "${#aur[@]}" -gt 0 ]; then
-            note "yay: ${#aur[@]} packages in packages/aur.txt"
+            note "yay: ${#aur[@]} packages (aur.txt${personal:+ + optional})"
             run yay -S --needed "${aur[@]}"
         fi
     fi
@@ -263,6 +304,39 @@ link_configs() {
         link_one "$REPO/local/share/selah-video-dl/chromium.desktop" \
             "$HOME/.local/share/applications/chromium.desktop"
     fi
+
+    # Absolute-home files: a handful of committed configs carry the
+    # original author's "/home/<name>/" (desktop Exec lines land in
+    # applications/, where the freedesktop spec expands nothing), and
+    # several more carry portable "%h/..." markers (systemd specifier,
+    # or shell-expanded at read time). Point the LINKED copies at this
+    # user — by copying, never editing the repo file in place.
+    head1 "Home-path retargeting"
+    local rel="" dest="" real=""
+    for rel in \
+        ".local/share/applications/chromium.desktop" \
+        ".config/chromium/NativeMessagingHosts/selah_video_downloader.json" \
+        ".config/qt5ct/qt5ct.conf" \
+        ".config/hypr/hyprlock.conf"; do
+        dest="$HOME/$rel"
+        [ -e "$dest" ] || continue
+        if [ -L "$dest" ]; then
+            real="$(readlink -f -- "$dest")"
+        fi
+        if [ "$DRY" = 1 ]; then
+            dry "retarget $rel (copy + home rewrite) -> $HOME"
+            continue
+        fi
+        if [ -n "$real" ]; then
+            rm -f -- "$dest"
+            cp -a -- "$real" "$dest"
+        fi
+        sed -E -i \
+            -e "s|/home/[^/]+/|$HOME/|g" \
+            -e "s|%h/|$HOME/|g" \
+            "$dest"
+        note "retargeted $rel -> $HOME"
+    done
 
     head1 "Wallpapers"
     run mkdir -p "$HOME/Wallpapers"

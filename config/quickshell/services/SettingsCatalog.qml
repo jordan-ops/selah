@@ -758,7 +758,7 @@ Singleton {
             "value": "preferred",
             "command": [Quickshell.shellDir + "/scripts/set-display.sh", "mode", "preferred"]
         }, {
-            "label": "1920×1080 · 60 Hz",
+            "label": "1080p · 60 Hz",
             "value": "1920x1080@60.06Hz",
             "command": [Quickshell.shellDir + "/scripts/set-display.sh", "mode", "1920x1080@60.06Hz"]
         }],

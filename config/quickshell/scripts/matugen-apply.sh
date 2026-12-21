@@ -174,7 +174,11 @@ slug="$(printf '%s' "$base" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9]\{1,\
 [ -n "$slug" ] || slug="wallpaper"
 
 same_as_wp() {   # did we already theme THIS file here?
-    [ -f "$1/$MARKER" ] && [ "$(cat "$1/$MARKER")" = "$WP" ] && return 0
+    # markers are portable: "~/..." or a bare filename means $HOME-relative
+    local recorded
+    recorded="$(cat "$1/$MARKER" 2>/dev/null || true)"
+    case "$recorded" in "~/"*) recorded="$HOME/${recorded#~/}" ;; "~") recorded="$HOME" ;; esac
+    [ -n "$recorded" ] && [ "$recorded" = "$WP" ] && return 0
     # hand-renamed aether-era themes: honour the old marker too
     [ -f "$1/.aether-generated" ] && [ "$(cat "$1/.aether-generated")" = "$WP" ] && return 0
     for f in "$1"/backgrounds/default.* "$1"/wallpapers/default.*; do
@@ -225,7 +229,7 @@ grep -q '^background = ' "$CT_TMP" || {
 # --- stage the theme --------------------------------------------------------
 cp -f "$WP" "$TMP"   # outside the destination: never delete our own source
 mkdir -p "$TARGET/backgrounds"
-printf '%s' "$WP" > "$TARGET/$MARKER"
+case "$WP" in "$HOME"/*) printf '~%s' "${WP#$HOME}" > "$TARGET/$MARKER" ;; *) printf '%s' "$WP" > "$TARGET/$MARKER" ;; esac
 rm -f "$TARGET/backgrounds"/default.*
 cp -f "$TMP" "$TARGET/backgrounds/default.$EXT"
 mv -f "$CT_TMP" "$TARGET/colors.toml"

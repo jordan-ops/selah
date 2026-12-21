@@ -9,9 +9,8 @@
 --
 hl.on("hyprland.start", function()
 	hl.exec_cmd("qs")
-	-- MEGAsync: keeps ~/MEGA backups syncing and gives the apps tray
-	-- a StatusNotifier icon from the very first login.
-	hl.exec_cmd("megasync &")
+	-- Optional personal sync: uncomment if you use MEGAsync.
+	-- hl.exec_cmd("megasync &")
 	--	hl.exec_cmd("nm-applet")
 	-- hl.exec_cmd("waybar & hyprpaper & firefox")
 end)

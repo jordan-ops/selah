@@ -58,7 +58,8 @@ Item {
         isChanging = true
         // We need the username. Assuming current user for now as per catalog description
         // A more robust version would allow specifying target user
-        const payload = "jordan-sama:" + newPassword + "\n"
+        const me = Quickshell.env("USER") || Quickshell.env("HOME").split("/").filter(Boolean).pop() || ""
+        const payload = me + ":" + newPassword + "\n"
         
         // Note: In a real implementation, we'd need to handle the 
         // "current password" requirement via a separate polkit/pam step

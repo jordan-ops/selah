@@ -15,6 +15,9 @@ Item {
     id: root
 
     readonly property var e: modelData
+    // the signed-in user, resolved at runtime (HOME's basename is the
+    // login name on every sane layout; USER is the fallback)
+    readonly property string me: Quickshell.env("USER") || Quickshell.env("HOME").split("/").filter(Boolean).pop() || ""
 
     property bool isEnrolling: false
     property string enrollmentStatus: "Ready"
@@ -196,7 +199,7 @@ Item {
     function deleteFinger(finger) {
         // Delete finger command
         // In reality, we'd use pkexec here if needed
-        deleteProc.command = ["fprintd-delete", "jordan-sama", "-f", finger]
+        deleteProc.command = ["fprintd-delete", root.me, "-f", finger]
         deleteProc.running = true
     }
 
@@ -209,7 +212,7 @@ Item {
     // Enrollment Process
     Process {
         id: enrollProc
-        command: ["fprintd-enroll", "jordan-sama"]
+        command: ["fprintd-enroll", root.me]
         stdout: StdioCollector {
             onStreamFinished: {
                 isEnrolling = false
@@ -241,14 +244,14 @@ Item {
     // List Process
     Process {
         id: listProc
-        command: ["fprintd-list", "jordan-sama"]
+        command: ["fprintd-list", root.me]
         stdout: StdioCollector {
             onStreamFinished: {
                 const fingers = []
                 const lines = text.split('\n')
                 // Parser for "Finger 'left-index-finger' enrolled"
                 // or "Finger 'right-thumb' enrolled"
-                // Based on current output: "User jordan-sama has no fingers enrolled..."
+                // ("User <name> has no fingers enrolled..." when empty)
                 // So we look for lines that mention enrollment
                 for (const line of lines) {
                     if (line.includes("enrolled")) {

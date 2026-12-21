@@ -327,7 +327,11 @@ slug="$(printf '%s' "$base" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9]\{1,\
 [ -n "$slug" ] || slug="wallpaper"
 
 same_as_wp() {   # did we already theme THIS file here?
-    [ -f "$1/$MARKER" ] && [ "$(cat "$1/$MARKER")" = "$WP" ] && return 0
+    # markers are portable: "~/..." or a bare filename means $HOME-relative
+    local recorded
+    recorded="$(cat "$1/$MARKER" 2>/dev/null || true)"
+    case "$recorded" in "~/"*) recorded="$HOME/${recorded#~/}" ;; "~") recorded="$HOME" ;; esac
+    [ -n "$recorded" ] && [ "$recorded" = "$WP" ] && return 0
     for f in "$1"/backgrounds/default.* "$1"/wallpapers/default.*; do
         [ -f "$f" ] && cmp -s "$WP" "$f" && return 0
     done
@@ -367,7 +371,7 @@ trap 'rm -f "$TMP"' EXIT
 cp -f "$WP" "$TMP"
 
 mkdir -p "$TARGET/backgrounds"
-printf '%s' "$WP" > "$TARGET/$MARKER"
+case "$WP" in "$HOME"/*) printf '~%s' "${WP#$HOME}" > "$TARGET/$MARKER" ;; *) printf '%s' "$WP" > "$TARGET/$MARKER" ;; esac
 
 # Exactly one default.*, so switch-theme.sh deterministically picks it (its
 # rule: default.* first, else alphabetically first image). Other images added
