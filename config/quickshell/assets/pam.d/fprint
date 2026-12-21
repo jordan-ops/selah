@@ -20,7 +20,8 @@
 #              (min 1, negative = never give up) — written out because
 #              this number IS the hand-off threshold, so it should be
 #              visible rather than inherited.
-# timeout=30   seconds before the stack fails anyway; module default.
+# timeout=10   seconds before the stack fails anyway; reduced from 30s
+#              to keep fingerprint verification snappy on potato hardware.
 #              Negative = wait forever, which is NOT what a lock screen
 #              wants — it would sit here instead of offering the
 #              password prompt.
@@ -28,4 +29,4 @@
 # One required rule: the docs note PAM errors out with an undocumented
 # failure if no rule is `required`.
 
-auth       required                    pam_fprintd.so      max-tries=3 timeout=30
+auth       required                    pam_fprintd.so      max-tries=3 timeout=10
