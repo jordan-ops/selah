@@ -1,0 +1,31 @@
+# Ghostty config for Selah desktop — matches foot.ini / kitty theme colors.
+# Palette: aether/matugen generated (blues, cyans, purples, neutrals).
+
+[core]
+font = "JetBrainsMono Nerd Font Propo 15"
+
+[colors]
+foreground = "#e1e2e8"
+background = "#111418"
+cursor = "#19436e"
+
+[selection]
+foreground = "#003259"
+background = "#32353a"
+
+color0  = "#111418"  # black
+color1  = "#4dc4ef"  # red
+color2  = "#bbc7db"  # green
+color3  = "#f3daff"  # yellow
+color4  = "#69b5f2"  # blue
+color5  = "#606af1"  # magenta
+color6  = "#d7bee4"  # cyan
+color7  = "#e1e2e8"  # white
+color8  = "#c3c6cf"  # bright black
+color9  = "#7cd3f3"  # bright red
+color10 = "#d7e3f8"  # bright green
+color11 = "#f3daff"  # bright yellow
+color12 = "#98ccf6"  # bright blue
+color13 = "#8f96f5"  # bright magenta
+color14 = "#f3daff"  # bright cyan
+color15 = "#19436e"  # bright white
